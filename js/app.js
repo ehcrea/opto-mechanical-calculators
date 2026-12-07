@@ -64,23 +64,26 @@ function frame(W, H, o) {
   if (o.logx) for (let e = Math.ceil(x0); e <= x1; e++) xt.push(10 ** e);
   if (o.logy) for (let e = Math.ceil(y0); e <= y1; e++) yt.push(10 ** e);
   let s = '';
-  for (const t of yt) s += `<line x1="${M.l}" x2="${W - M.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--rule)"/><text x="${M.l - 8}" y="${Y(t) + 4}" text-anchor="end">${nf(t, 3)}</text>`;
-  for (const t of xt) s += `<line y1="${M.t}" y2="${H - M.b}" x1="${X(t)}" x2="${X(t)}" stroke="var(--rule)"/><text x="${X(t)}" y="${H - M.b + 18}" text-anchor="middle">${nf(t, 3)}</text>`;
-  s += `<line x1="${M.l}" x2="${W - M.r}" y1="${H - M.b}" y2="${H - M.b}" stroke="var(--ink)"/><line x1="${M.l}" x2="${M.l}" y1="${M.t}" y2="${H - M.b}" stroke="var(--ink)"/>`;
+  for (const t of yt) s += `<line x1="${M.l}" x2="${W - M.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--border)"/><text x="${M.l - 8}" y="${Y(t) + 4}" text-anchor="end">${nf(t, 3)}</text>`;
+  for (const t of xt) s += `<line y1="${M.t}" y2="${H - M.b}" x1="${X(t)}" x2="${X(t)}" stroke="var(--border)"/><text x="${X(t)}" y="${H - M.b + 18}" text-anchor="middle">${nf(t, 3)}</text>`;
+  s += `<line x1="${M.l}" x2="${W - M.r}" y1="${H - M.b}" y2="${H - M.b}" stroke="var(--text)"/><line x1="${M.l}" x2="${M.l}" y1="${M.t}" y2="${H - M.b}" stroke="var(--text)"/>`;
   s += `<text x="${(M.l + W - M.r) / 2}" y="${H - 6}" text-anchor="middle">${esc(o.xl)}</text>`;
   s += `<text transform="translate(14 ${(M.t + H - M.b) / 2}) rotate(-90)" text-anchor="middle">${esc(o.yl)}</text>`;
   return { X, Y, s, M };
 }
 const path = (pts, X, Y) => 'M' + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('L');
 function hbars(W, H, items, unitq, limit) {
-  const M = { l: Math.min(190, W * 0.38), r: 90 }, rowH = Math.min(46, (H - 30) / items.length);
+  // Narrow figures (phones): label above each bar instead of to its left.
+  const narrow = W < 460;
+  const M = { l: narrow ? 14 : Math.min(190, W * 0.38), r: 90 }, rowH = Math.min(narrow ? 58 : 46, (H - 30) / items.length);
   const max = Math.max(...items.map(i => i[1]), limit ? limit[1] : 0) * 1.05 || 1;
   let s = '';
   items.forEach(([lab, v, hot], i) => {
     const y = 18 + i * rowH, w = Math.max(1, v / max * (W - M.l - M.r));
-    s += `<text x="${M.l - 10}" y="${y + rowH / 2 + 4}" text-anchor="end">${esc(lab)}</text>`;
-    s += `<rect x="${M.l}" y="${y + rowH * 0.18}" width="${w}" height="${rowH * 0.64}" fill="${hot ? 'var(--acc)' : 'var(--ink)'}" opacity="${hot ? 1 : 0.75}"/>`;
-    s += `<text x="${M.l + w + 8}" y="${y + rowH / 2 + 4}">${esc(fq(v, unitq, 3))}</text>`;
+    const by = narrow ? y + rowH * 0.36 : y + rowH * 0.18, bh = narrow ? rowH * 0.5 : rowH * 0.64;
+    s += narrow ? `<text x="${M.l}" y="${y + rowH * 0.28}">${esc(lab)}</text>` : `<text x="${M.l - 10}" y="${y + rowH / 2 + 4}" text-anchor="end">${esc(lab)}</text>`;
+    s += `<rect x="${M.l}" y="${by}" width="${w}" height="${bh}" fill="${hot ? 'var(--accent)' : 'var(--text)'}" opacity="${hot ? 1 : 0.75}"/>`;
+    s += `<text x="${M.l + w + 8}" y="${by + bh / 2 + 4}">${esc(fq(v, unitq, 3))}</text>`;
   });
   if (limit) {
     const x = M.l + limit[1] / max * (W - M.l - M.r);
@@ -96,15 +99,15 @@ function lensSVG(W, H, L, marks = {}) {
   const k = Math.min((W - 120) / (zmax - zmin || 1), (H - 70) / (2 * a));
   const cx = W / 2 - (zmin + zmax) / 2 * k, cy = H / 2;
   const X = z => cx + z * k, Y = r => cy - r * k;
-  let s = `<line x1="16" x2="${W - 16}" y1="${cy}" y2="${cy}" stroke="var(--mut)" stroke-dasharray="10 4 2 4"/>`;
-  s += `<path d="${path(P1, X, Y)}L${P2.reverse().map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('L')}Z" fill="color-mix(in srgb,var(--ok) 18%,var(--sheet))" stroke="var(--ink)" stroke-width="2"/>`;
-  if (marks.cg != null) s += `<circle cx="${X(marks.cg)}" cy="${cy}" r="7" fill="var(--sheet)" stroke="var(--acc)" stroke-width="2.5"/><path d="M${X(marks.cg)},${cy - 7}A7,7 0 0 1 ${X(marks.cg) + 7},${cy}L${X(marks.cg)},${cy}Z M${X(marks.cg)},${cy + 7}A7,7 0 0 1 ${X(marks.cg) - 7},${cy}L${X(marks.cg)},${cy}Z" fill="var(--acc)"/><text x="${X(marks.cg) + 12}" y="${cy - 12}">CG</text>`;
+  let s = `<line x1="16" x2="${W - 16}" y1="${cy}" y2="${cy}" stroke="var(--text-3)" stroke-dasharray="10 4 2 4"/>`;
+  s += `<path d="${path(P1, X, Y)}L${P2.reverse().map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('L')}Z" fill="var(--glass)" stroke="var(--text)" stroke-width="2"/>`;
+  if (marks.cg != null) s += `<circle cx="${X(marks.cg)}" cy="${cy}" r="7" fill="var(--surface)" stroke="var(--accent)" stroke-width="2.5"/><path d="M${X(marks.cg)},${cy - 7}A7,7 0 0 1 ${X(marks.cg) + 7},${cy}L${X(marks.cg)},${cy}Z M${X(marks.cg)},${cy + 7}A7,7 0 0 1 ${X(marks.cg) - 7},${cy}L${X(marks.cg)},${cy}Z" fill="var(--accent)"/><text x="${X(marks.cg) + 12}" y="${cy - 12}">CG</text>`;
   for (const c of marks.contacts || []) {
     const z = c.side === 1 ? OMC.sag(L.R1, Math.abs(c.y)) : L.tc + OMC.sag(L.R2, Math.abs(c.y));
     const dir = c.side === 1 ? -1 : 1;
-    s += `<path d="M${X(z) + dir * 34},${Y(c.y)}L${X(z) + dir * 6},${Y(c.y)}" stroke="var(--acc)" stroke-width="3" marker-end="url(#ah)"/>`;
+    s += `<path d="M${X(z) + dir * 34},${Y(c.y)}L${X(z) + dir * 6},${Y(c.y)}" stroke="var(--accent)" stroke-width="3" marker-end="url(#ah)"/>`;
   }
-  s += `<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10Z" fill="var(--acc)"/></marker></defs>`;
+  s += `<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10Z" fill="var(--accent)"/></marker></defs>`;
   s += `<text x="${Math.min(X(0), X(OMC.sag(L.R1, a))) - 10}" y="${H - 12}" text-anchor="end">surface 1</text><text x="${Math.max(X(L.tc), X(L.tc + OMC.sag(L.R2, a))) + 10}" y="${H - 12}">surface 2</text>`;
   return s;
 }
@@ -128,7 +131,7 @@ const CALCS = [
     const f = [], z = v.zeta; let ymax = 0;
     for (let i = 0; i <= 200; i++) { const fr = 10 ** (0.7 + i / 200 * 2.6), q = fr / r.fn, T = Math.sqrt((1 + (2 * z * q) ** 2) / ((1 - q * q) ** 2 + (2 * z * q) ** 2)); f.push([fr, T]); ymax = Math.max(ymax, T); }
     const F = frame(W, H, { x: [5, 2000], y: [0.01, 10 ** Math.ceil(Math.log10(ymax))], logx: true, logy: true, xl: 'Frequency (Hz)', yl: 'Transmissibility' });
-    return F.s + `<path d="${path(f, F.X, F.Y)}" fill="none" stroke="var(--acc)" stroke-width="2.5"/><line x1="${F.X(r.fn)}" x2="${F.X(r.fn)}" y1="${F.M.t}" y2="${H - F.M.b}" stroke="var(--ink)" stroke-dasharray="4 4"/><text x="${F.X(r.fn) + 8}" y="${F.M.t + 16}">fN = ${nf(r.fn, 3)} Hz, Q = ${nf(r.Q, 3)}</text>`;
+    return F.s + `<path d="${path(f, F.X, F.Y)}" fill="none" stroke="var(--accent)" stroke-width="2.5"/><line x1="${F.X(r.fn)}" x2="${F.X(r.fn)}" y1="${F.M.t}" y2="${H - F.M.b}" stroke="var(--text)" stroke-dasharray="4 4"/><text x="${F.X(r.fn) + 8}" y="${F.M.t + 16}">fN = ${nf(r.fn, 3)} Hz, Q = ${nf(r.Q, 3)}</text>`;
   },
   method: ['fN = (1/2π)·√(k/m)  (Eq. 2.1)', 'σ = √(π·fN·PSD / (4ζ)) = √((π/2)·fN·Q·PSD)  (Eq. 2.2)', 'Design to 3σ; displacement = σ·g/(2πfN)²'],
   notes: ['Assumes a flat PSD across fN and a single dominant mode.'] },
@@ -186,7 +189,7 @@ const CALCS = [
     const F = frame(W, H, { x: [0, toDisp(Pm, 'force')], y: [0, toDisp(Pm * Math.max(k, v.DT / 5), 'torque') * 1.05], xl: `Preload (${U('force')[0]})`, yl: `Torque (${U('torque')[0]})` });
     const ln = kk => path([[0, 0], [toDisp(Pm, 'force'), toDisp(Pm * kk, 'torque')]], F.X, F.Y);
     const px = F.X(toDisp(v.P, 'force')), py = F.Y(toDisp(r.Q, 'torque'));
-    return F.s + `<path d="${ln(v.DT / 5)}" stroke="var(--mut)" stroke-dasharray="6 4" stroke-width="2"/><path d="${ln(k)}" stroke="var(--acc)" stroke-width="2.5"/><circle cx="${px}" cy="${py}" r="6" fill="var(--acc)"/><text x="${px + 10}" y="${py - 10}">assembly</text><text x="${F.M.l + 10}" y="${F.M.t + 16}">red: Eq. 4.13 with your μ · dashed: P·DT/5</text>`;
+    return F.s + `<path d="${ln(v.DT / 5)}" stroke="var(--text-3)" stroke-dasharray="6 4" stroke-width="2"/><path d="${ln(k)}" stroke="var(--accent)" stroke-width="2.5"/><circle cx="${px}" cy="${py}" r="6" fill="var(--accent)"/><text x="${px + 10}" y="${py - 10}">assembly</text><text x="${F.M.l + 10}" y="${F.M.t + 16}">solid: Eq. 4.13 with your μ · dashed: P·DT/5</text>`;
   },
   method: ['P = Q / [DT·(0.577·μM + 0.5·μG)] (Eq. 4.13), Q ≈ P·DT/5 (Eq. 4.14)', 'Thread area per turn A = 1.700·p·DT; three turns carry the load (Eqs. 4.15–4.16)', 'σ = 0.196·P/(p·DT); p ≥ 0.196·f·P/(DT·Sy) (Eqs. 4.17–4.18)'],
   notes: ['Lubricants and platings change μ a lot; measure torque-to-preload when it matters.'] },
@@ -245,8 +248,8 @@ const CALCS = [
     const T0 = Math.min(v.Tmin, v.TA) - 5, T1 = Math.max(v.Tmax, v.TA) + 5, ys = [c(T0), c(T1), 0];
     const F = frame(W, H, { x: [toDisp(T0, 'temp'), toDisp(T1, 'temp')], y: [Math.min(...ys) * 1.1 - 1e-9, Math.max(...ys) * 1.1 + 1e-9], xl: `Temperature (${U('temp')[0]})`, yl: `Radial clearance (${U('slen')[0]})` });
     const pts = [[toDisp(T0, 'temp'), c(T0)], [toDisp(T1, 'temp'), c(T1)]];
-    let s = F.s + `<line x1="${F.M.l}" x2="${W - F.M.r}" y1="${F.Y(0)}" y2="${F.Y(0)}" stroke="var(--ink)" stroke-width="1.5"/><path d="${path(pts, F.X, F.Y)}" stroke="var(--acc)" stroke-width="2.5"/>`;
-    for (const [T, l] of [[v.Tmin, 'T min'], [v.TA, 'assembly'], [v.Tmax, 'T max']]) s += `<circle cx="${F.X(toDisp(T, 'temp'))}" cy="${F.Y(c(T))}" r="5" fill="var(--acc)"/><text x="${F.X(toDisp(T, 'temp')) + 8}" y="${F.Y(c(T)) - 8}">${l}</text>`;
+    let s = F.s + `<line x1="${F.M.l}" x2="${W - F.M.r}" y1="${F.Y(0)}" y2="${F.Y(0)}" stroke="var(--text)" stroke-width="1.5"/><path d="${path(pts, F.X, F.Y)}" stroke="var(--accent)" stroke-width="2.5"/>`;
+    for (const [T, l] of [[v.Tmin, 'T min'], [v.TA, 'assembly'], [v.Tmax, 'T max']]) s += `<circle cx="${F.X(toDisp(T, 'temp'))}" cy="${F.Y(c(T))}" r="5" fill="var(--accent)"/><text x="${F.X(toDisp(T, 'temp')) + 8}" y="${F.Y(c(T)) - 8}">${l}</text>`;
     return s + `<text x="${W - F.M.r - 6}" y="${F.Y(0) + 18}" text-anchor="end">below the line: cell squeezes the rim</text>`;
   },
   method: ['K4 = (αM − αG)/[1/EG + DG/(2·EM·tC)] (Eq. 11.61)', 'K5 = 1 + 2Δr/[DG·ΔT·(αM − αG)] (Eq. 11.62)', 'σR = −K4·K5·ΔT (Eq. 11.59); σM = σR·DG/(2tC) (Eq. 11.63)', 'ΔGAP = (αM − αG)(DG/2)ΔT (Eq. 11.64); tilt = atan(gap/edge thickness) (Eq. 11.65)'],
@@ -271,9 +274,9 @@ const CALCS = [
     const ys = [P(T0), P(T1), toDisp(r.Preq, 'force'), 0];
     const F = frame(W, H, { x: [toDisp(T0, 'temp'), toDisp(T1, 'temp')], y: [Math.min(...ys) * 1.1, Math.max(...ys) * 1.1 + 1e-9], xl: `Temperature (${U('temp')[0]})`, yl: `Preload (${U('force')[0]})` });
     const yq = F.Y(toDisp(r.Preq, 'force'));
-    let s = F.s + `<rect x="${F.M.l}" y="${yq}" width="${W - F.M.l - F.M.r}" height="${Math.max(0, F.Y(Math.min(...ys) * 1.1) - yq)}" fill="var(--acc)" opacity=".1"/><line x1="${F.M.l}" x2="${W - F.M.r}" y1="${yq}" y2="${yq}" stroke="var(--ok)" stroke-dasharray="6 4" stroke-width="2"/><text x="${W - F.M.r - 6}" y="${yq - 8}" text-anchor="end" fill="var(--ok)">needed: W·a</text>`;
-    s += `<path d="${path([[toDisp(T0, 'temp'), P(T0)], [toDisp(T1, 'temp'), P(T1)]], F.X, F.Y)}" stroke="var(--acc)" stroke-width="2.5"/>`;
-    for (const [T, l] of [[v.Tmin, 'T min'], [v.TA, 'assembly'], [v.Tmax, 'T max']]) s += `<circle cx="${F.X(toDisp(T, 'temp'))}" cy="${F.Y(P(T))}" r="5" fill="var(--acc)"/><text x="${F.X(toDisp(T, 'temp')) + 8}" y="${F.Y(P(T)) - 8}">${l}</text>`;
+    let s = F.s + `<rect x="${F.M.l}" y="${yq}" width="${W - F.M.l - F.M.r}" height="${Math.max(0, F.Y(Math.min(...ys) * 1.1) - yq)}" fill="var(--accent)" opacity=".1"/><line x1="${F.M.l}" x2="${W - F.M.r}" y1="${yq}" y2="${yq}" stroke="var(--ok)" stroke-dasharray="6 4" stroke-width="2"/><text x="${W - F.M.r - 6}" y="${yq - 8}" text-anchor="end" fill="var(--ok)">needed: W·a</text>`;
+    s += `<path d="${path([[toDisp(T0, 'temp'), P(T0)], [toDisp(T1, 'temp'), P(T1)]], F.X, F.Y)}" stroke="var(--accent)" stroke-width="2.5"/>`;
+    for (const [T, l] of [[v.Tmin, 'T min'], [v.TA, 'assembly'], [v.Tmax, 'T max']]) s += `<circle cx="${F.X(toDisp(T, 'temp'))}" cy="${F.Y(P(T))}" r="5" fill="var(--accent)"/><text x="${F.X(toDisp(T, 'temp')) + 8}" y="${F.Y(P(T)) - 8}">${l}</text>`;
     return s;
   },
   method: ['ΔP = K3·ΔT (Eq. 11.66)', 'K3 = −(αM − αG)·tE / (CG + CM), CG = 2tE/(EG·AG), CM = tE/(EM·AM) (Eq. 11.72)', 'AG = 2π·yC·tE, or π/4·(DG − tE + 2yC)(DG + tE − 2yC) when 2yC + tE > DG (Eq. 11.73a, b)', 'AM = π·tC·(DM + tC) (Eq. 11.74)'],
@@ -295,7 +298,7 @@ const CALCS = [
     for (let i = 0; i <= 200; i++) { const s = smax * i / 200; pts.push([toDisp(s, 'stress'), OMC.weibull({ ...v, s }).Pf * 100]); }
     const F = frame(W, H, { x: [0, toDisp(smax, 'stress')], y: [0, 100], xl: `Tensile stress (${U('stress')[0]})`, yl: 'Failure probability (%)' });
     const px = F.X(toDisp(v.s, 'stress')), py = F.Y(r.Pf * 100);
-    return F.s + `<path d="${path(pts, F.X, F.Y)}" fill="none" stroke="var(--acc)" stroke-width="2.5"/><circle cx="${px}" cy="${py}" r="6" fill="var(--acc)"/><text x="${px + 10}" y="${py + 16}">${nf(r.Pf * 100, 3)}% at ${esc(fq(v.s, 'stress', 3))}</text><line x1="${F.X(toDisp(r.sT, 'stress'))}" x2="${F.X(toDisp(r.sT, 'stress'))}" y1="${F.M.t}" y2="${H - F.M.b}" stroke="var(--ok)" stroke-dasharray="6 4" stroke-width="2"/><text x="${F.X(toDisp(r.sT, 'stress')) + 6}" y="${F.M.t + 14}" fill="var(--ok)">target</text>`;
+    return F.s + `<path d="${path(pts, F.X, F.Y)}" fill="none" stroke="var(--accent)" stroke-width="2.5"/><circle cx="${px}" cy="${py}" r="6" fill="var(--accent)"/><text x="${px + 10}" y="${py + 16}">${nf(r.Pf * 100, 3)}% at ${esc(fq(v.s, 'stress', 3))}</text><line x1="${F.X(toDisp(r.sT, 'stress'))}" x2="${F.X(toDisp(r.sT, 'stress'))}" y1="${F.M.t}" y2="${H - F.M.b}" stroke="var(--ok)" stroke-dasharray="6 4" stroke-width="2"/><text x="${F.X(toDisp(r.sT, 'stress')) + 6}" y="${F.M.t + 14}" fill="var(--ok)">target</text>`;
   },
   method: ['Pf = 1 − exp[−(A/A0)·(σ/σ0)^m] (Eq. 11.14 with the usual area scaling)', 'σ at target Pf = σ0·[−ln(1 − Pf)/(A/A0)]^(1/m)'],
   notes: ['Surface finish dominates strength: ground and polished Zerodur differ by almost 3× in σ0.', 'Static fatigue (Sec. 11.3.5) lowers long-term strength further; it is not included here.'] },
@@ -327,11 +330,11 @@ const CALCS = [
     const bow = Math.min(40, Math.max(6, r.defl / v.t * 60));
     const x0 = cx - span / 2, x1 = cx + span / 2, clamp = v.edge === 'c';
     let s = '';
-    for (let i = 0; i < 7; i++) { const x = x0 + span * (i + 0.5) / 7; s += `<path d="M${x},${cy - tt / 2 - 58}L${x},${cy - tt / 2 - 16}" stroke="var(--acc)" stroke-width="2.5" marker-end="url(#ah2)"/>`; }
-    s += `<defs><marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10Z" fill="var(--acc)"/></marker></defs>`;
-    s += `<path d="M${x0},${cy - tt / 2}Q${cx},${cy - tt / 2 + 2 * bow} ${x1},${cy - tt / 2}L${x1},${cy + tt / 2}Q${cx},${cy + tt / 2 + 2 * bow} ${x0},${cy + tt / 2}Z" fill="color-mix(in srgb,var(--ok) 22%,var(--sheet))" stroke="var(--ink)" stroke-width="2"/>`;
-    s += `<rect x="${x0 - 50}" y="${cy + tt / 2}" width="62" height="30" fill="var(--mut)"/><rect x="${x1 - 12}" y="${cy + tt / 2}" width="62" height="30" fill="var(--mut)"/>`;
-    if (clamp) s += `<rect x="${x0 - 50}" y="${cy - tt / 2 - 14}" width="62" height="14" fill="var(--mut)"/><rect x="${x1 - 12}" y="${cy - tt / 2 - 14}" width="62" height="14" fill="var(--mut)"/>`;
+    for (let i = 0; i < 7; i++) { const x = x0 + span * (i + 0.5) / 7; s += `<path d="M${x},${cy - tt / 2 - 58}L${x},${cy - tt / 2 - 16}" stroke="var(--accent)" stroke-width="2.5" marker-end="url(#ah2)"/>`; }
+    s += `<defs><marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10Z" fill="var(--accent)"/></marker></defs>`;
+    s += `<path d="M${x0},${cy - tt / 2}Q${cx},${cy - tt / 2 + 2 * bow} ${x1},${cy - tt / 2}L${x1},${cy + tt / 2}Q${cx},${cy + tt / 2 + 2 * bow} ${x0},${cy + tt / 2}Z" fill="var(--glass)" stroke="var(--text)" stroke-width="2"/>`;
+    s += `<rect x="${x0 - 50}" y="${cy + tt / 2}" width="62" height="30" fill="var(--text-3)"/><rect x="${x1 - 12}" y="${cy + tt / 2}" width="62" height="30" fill="var(--text-3)"/>`;
+    if (clamp) s += `<rect x="${x0 - 50}" y="${cy - tt / 2 - 14}" width="62" height="14" fill="var(--text-3)"/><rect x="${x1 - 12}" y="${cy - tt / 2 - 14}" width="62" height="14" fill="var(--text-3)"/>`;
     s += `<text x="${cx}" y="${cy - tt / 2 - 66}" text-anchor="middle">ΔP = ${esc(fq(r.dP, 'stress', 3))}</text><text x="${cx}" y="${cy + tt / 2 + 2 * bow + 22}" text-anchor="middle">bow ${esc(fq(r.defl, 'slen', 3))} (exaggerated)</text><text x="${x1 + 20}" y="${cy - tt / 2 - 22}" text-anchor="end">${clamp ? 'clamped' : 'unclamped'}</text>`;
     return s;
   },
@@ -364,7 +367,7 @@ const CALCS = [
     const [xa, xb2, ya, yb2] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
     const k = Math.min((W - 60) / (xb2 - xa), (H - 60) / (yb2 - ya)), ox = (W - (xb2 - xa) * k) / 2 - xa * k, oy = (H + (yb2 - ya) * k) / 2 + ya * k;
     const X = x => ox + x * k, Y = y => oy - y * k;
-    return `<path d="${path(P, X, Y)}Z" fill="color-mix(in srgb,var(--ok) 20%,var(--sheet))" stroke="var(--ink)" stroke-width="2"/>${t === 'cube' ? `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="var(--ink)" stroke-dasharray="5 4"/>` : ''}<path d="${path(ray, X, Y)}" fill="none" stroke="var(--acc)" stroke-width="2.5"/><text x="${X(xa) + 4}" y="${H - 10}">A = ${esc(fq(v.A, 'len', 4))}</text>`;
+    return `<path d="${path(P, X, Y)}Z" fill="var(--glass)" stroke="var(--text)" stroke-width="2"/>${t === 'cube' ? `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="var(--text)" stroke-dasharray="5 4"/>` : ''}<path d="${path(ray, X, Y)}" fill="none" stroke="var(--accent)" stroke-width="2.5"/><text x="${X(xa) + 4}" y="${H - 10}">A = ${esc(fq(v.A, 'len', 4))}</text>`;
   },
   method: ['Right-angle: V = 0.5A³; TIR edge ray I1 = asin[n·sin(45° − asin(1/n))] (Eqs. 7.14–7.19)', 'Cube V = A³ (7.20); rhomboid V = A³ + A²(B − A) (7.25); Porro V = A³ + A²D (7.29); penta V = 1.5A³ (7.52)', 'Dove (θ = I = 45°, a = 0.05A): δ = 45° − asin(sin45°/n), tA = (A + 2a)/sin δ (Eqs. 7.87–7.94)', 'Mass = V·ρ (7.19); air-equivalent thickness tA/n; focus shift tA(n − 1)/n'],
   notes: ['Dimensions are to sharp corners. The Dove path length differs from Design Example 7.20 by 0.2% (book rounding).', 'Roof prisms, erecting systems and the rest of the 25 book types are planned for Phase 2.'] },
@@ -384,7 +387,7 @@ const CALCS = [
     const P = [rot(-hw, -hl), rot(hw, -hl), rot(hw, hl), rot(-hw, hl)];
     const Ip = Math.asin(Math.sin(I) / v.n), x0 = cx - hw / Math.cos(I);
     const inY = cy, d = 2 * hw / Math.cos(Ip), ex = x0 + d * Math.cos(I - Ip), ey = inY + d * Math.sin(I - Ip);
-    return `<path d="M${P.map(p => p.join(',')).join('L')}Z" fill="color-mix(in srgb,var(--ok) 20%,var(--sheet))" stroke="var(--ink)" stroke-width="2"/><line x1="20" x2="${W - 20}" y1="${cy}" y2="${cy}" stroke="var(--mut)" stroke-dasharray="6 5"/><path d="M20,${inY}L${x0},${inY}L${ex},${ey}L${W - 20},${ey}" fill="none" stroke="var(--acc)" stroke-width="2.5"/><text x="${W - 24}" y="${ey + 20}" text-anchor="end">shifted ${esc(fq(r.lateral, 'len', 3))}</text>`;
+    return `<path d="M${P.map(p => p.join(',')).join('L')}Z" fill="var(--glass)" stroke="var(--text)" stroke-width="2"/><line x1="20" x2="${W - 20}" y1="${cy}" y2="${cy}" stroke="var(--text-3)" stroke-dasharray="6 5"/><path d="M20,${inY}L${x0},${inY}L${ex},${ey}L${W - 20},${ey}" fill="none" stroke="var(--accent)" stroke-width="2.5"/><text x="${W - 24}" y="${ey + 20}" text-anchor="end">shifted ${esc(fq(r.lateral, 'len', 3))}</text>`;
   },
   method: ['Axial: ΔA = t(n − 1)/n (Eq. 7.3)', 'Lateral: ΔL = t·sin I·[1 − cos I/√(n² − sin² I)] (Eq. 7.4)'], notes: [] },
 
@@ -401,10 +404,10 @@ const CALCS = [
   flags: (r, v) => [r.d1 > v.face ? ['A single bond does not fit on the face: use more spots or a larger face.', false] : ['Keep bonds small: large bonds crack optics through differential contraction in the cold (Design Example 11.16).', true]],
   draw(W, H, v, r) {
     const n = Math.max(1, Math.round(v.n)), s = Math.min(W, H) - 70, k = s / v.face, cx = W / 2, cy = H / 2;
-    let o = `<rect x="${cx - s / 2}" y="${cy - s / 2}" width="${s}" height="${s}" fill="color-mix(in srgb,var(--ok) 14%,var(--sheet))" stroke="var(--ink)" stroke-width="2"/>`;
-    o += `<circle cx="${cx}" cy="${cy}" r="${r.d1 / 2 * k}" fill="none" stroke="var(--mut)" stroke-dasharray="6 4" stroke-width="1.5"/>`;
+    let o = `<rect x="${cx - s / 2}" y="${cy - s / 2}" width="${s}" height="${s}" fill="var(--glass)" stroke="var(--text)" stroke-width="2"/>`;
+    o += `<circle cx="${cx}" cy="${cy}" r="${r.d1 / 2 * k}" fill="none" stroke="var(--text-3)" stroke-dasharray="6 4" stroke-width="1.5"/>`;
     const R = n === 1 ? 0 : Math.min(s / 2 - r.dn / 2 * k - 4, s * 0.3);
-    for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + i * 2 * Math.PI / n; o += `<circle cx="${cx + R * Math.cos(a)}" cy="${cy + R * Math.sin(a)}" r="${Math.max(2, r.dn / 2 * k)}" fill="var(--acc)" opacity=".85"/>`; }
+    for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + i * 2 * Math.PI / n; o += `<circle cx="${cx + R * Math.cos(a)}" cy="${cy + R * Math.sin(a)}" r="${Math.max(2, r.dn / 2 * k)}" fill="var(--accent)" opacity=".85"/>`; }
     return o + `<text x="${cx}" y="${cy + s / 2 + 22}" text-anchor="middle">face ${esc(fq(v.face, 'len', 3))} square · dashed: single bond</text>`;
   },
   method: ['Q_min = W·aG·fS / J (Eq. 8.8)', 'd = √(4Q/π); n spots of total area Q: d = √(4Q/(nπ))', 'Reverse: aG = J·Q/(W·fS)'],
@@ -446,10 +449,10 @@ function inputsHTML(c, v) {
 function renderCalc(c) {
   const v = vals(c);
   main.innerHTML = `<div class="sheet"><div class="head"><div style="flex:1 1 320px"><h2>${esc(c.title)}</h2><div class="ref">${esc(c.ref)}</div></div>
-    <div class="acts"><button class="btn pri" id="ex">Load ${esc(c.example.label)}</button><button class="btn" id="rs">Reset</button><button class="btn" id="cp">Copy results</button></div></div>
+    <div class="acts"><button class="btn btn-primary" id="ex">Load ${esc(c.example.label)}</button><button class="btn" id="rs">Reset</button><button class="btn" id="cp">Copy results</button></div></div>
     <p class="intro">${esc(c.intro)}</p>
     <div class="grid"><form class="inputs" id="inp" autocomplete="off">${inputsHTML(c, v)}</form>
-    <div class="out"><div class="hero" id="hero"></div><div class="fig"><svg id="fig" role="img" aria-label="${esc(c.title)} figure"></svg></div><div id="flags" style="display:grid;gap:8px"></div><table class="res" id="res"></table></div></div>
+    <div class="out"><div class="hero" id="hero"></div><div class="fig"><svg id="fig" role="img" aria-label="${esc(c.title)} figure"></svg></div><div class="flags" id="flags"></div><table class="res" id="res"></table></div></div>
     <div class="method"><div><h4>Method</h4><ul>${c.method.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>${c.notes.length ? `<div><h4>Notes</h4><ul>${c.notes.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>` : ''}</div></div>`;
   const form = document.getElementById('inp');
   form.addEventListener('submit', e => e.preventDefault());
@@ -471,8 +474,7 @@ function renderCalc(c) {
   document.getElementById('rs').onclick = () => { store[c.id] = defaults(c); exampleOn = null; save(); renderCalc(c); };
   document.getElementById('cp').onclick = async e => {
     const t = [c.title, ...[...document.querySelectorAll('#res tr')].map(tr => [...tr.cells].map(td => td.textContent).join('\t'))].join('\n');
-    try { await navigator.clipboard.writeText(t); e.target.textContent = 'Copied'; } catch (err) { e.target.textContent = 'Copy blocked'; }
-    setTimeout(() => { e.target.textContent = 'Copy results'; }, 1500);
+    try { await navigator.clipboard.writeText(t); toast('Results copied'); } catch (err) { toast('Copy blocked by the browser'); }
   };
   update(c);
 }
@@ -516,7 +518,7 @@ function renderLib(c) {
     const q = document.getElementById('q').value.toLowerCase(), cat = document.getElementById('cat').value;
     const rows = MATERIALS.filter(m => (!cat || m.cat === cat) && m.name.toLowerCase().includes(q)).map(m => ({ ...m, ...OMC.merit(m) }));
     rows.sort((a, b) => { const x = a[sortK], y = b[sortK]; if (x == null) return 1; if (y == null) return -1; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * dir; });
-    const cell = (m, [k, , q]) => { const x = m[k]; if (k === 'name') return `<td>${esc(x)}<br><small style="color:var(--mut)">${esc(m.cat)}</small></td>`; if (x == null) return '<td>—</td>'; const f = { E: 1e9, a: 1e-6, rho: 1000, S: 1e6 }[k] || 1; return `<td>${esc(nf(q === 'none' ? x : toDisp(x * f, q), 4))}</td>`; };
+    const cell = (m, [k, , q]) => { const x = m[k]; if (k === 'name') return `<td>${esc(x)}<br><small style="color:var(--text-3)">${esc(m.cat)}</small></td>`; if (x == null) return '<td>—</td>'; const f = { E: 1e9, a: 1e-6, rho: 1000, S: 1e6 }[k] || 1; return `<td>${esc(nf(q === 'none' ? x : toDisp(x * f, q), 4))}</td>`; };
     document.getElementById('lib').innerHTML = `<thead><tr>${cols.map(([k, l, q]) => `<th data-k="${k}">${esc(l)}${q && q !== 'none' ? ' ' + esc(U(q)[0]) : ''}${k === sortK ? (dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>${rows.map(m => `<tr>${cols.map(c2 => cell(m, c2)).join('')}</tr>`).join('')}</tbody>`;
   };
   document.getElementById('q').addEventListener('input', draw);
@@ -527,18 +529,272 @@ function renderLib(c) {
 
 /* ---------- routing and units ---------- */
 function route() {
-  const id = location.hash.slice(1), c = CALCS.find(x => x.id === id) || CALCS[2];
+  const [id, qs] = location.hash.slice(1).split('?'), c = CALCS.find(x => x.id === id) || CALCS[2];
+  if (qs && !c.lib) {
+    // Shared link: #calc?u=US&key=value… (values in SI). Apply once, then drop them from the address.
+    const p = new URLSearchParams(qs), v = vals(c);
+    for (const i of c.inputs) if (i.id && p.has(i.id)) { const x = p.get(i.id); v[i.id] = i.type === 'select' ? x : (isFinite(parseFloat(x)) ? parseFloat(x) : v[i.id]); }
+    if (p.get('u') === 'US' || p.get('u') === 'SI') { SYS = p.get('u'); syncSys(); }
+    exampleOn = null; save();
+    history.replaceState(null, '', '#' + c.id);
+  }
   cur = c; renderNav(c.id);
   if (figObs) { figObs.disconnect(); figObs = null; }
   c.lib ? renderLib(c) : renderCalc(c);
 }
-function setSys(s) {
-  SYS = s; save();
-  for (const b of ['SI', 'US']) document.getElementById('u-' + b).setAttribute('aria-pressed', String(b === s));
-  route();
+function syncSys() { for (const b of ['SI', 'US']) document.getElementById('u-' + b).setAttribute('aria-pressed', String(b === SYS)); }
+function setSys(s) { SYS = s; save(); syncSys(); route(); }
+function shareUrl() {
+  const base = location.href.split('#')[0];
+  if (!cur || cur.lib) return base + '#' + (cur ? cur.id : '');
+  const v = vals(cur), p = new URLSearchParams({ u: SYS });
+  for (const i of cur.inputs) if (i.id) p.set(i.id, i.type === 'select' ? v[i.id] : +(+v[i.id]).toPrecision(8));
+  return base + '#' + cur.id + '?' + p.toString();
+}
+let toastT;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2200);
 }
 document.getElementById('u-SI').onclick = () => setSys('SI');
 document.getElementById('u-US').onclick = () => setSys('US');
 window.addEventListener('hashchange', route);
+
+/* ---------- toolbar: copy link, print, theme, dialogs ---------- */
+document.getElementById('share').addEventListener('click', async () => {
+  const url = shareUrl();
+  try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch (e) { prompt('Copy this link:', url); }
+});
+document.getElementById('print').addEventListener('click', () => window.print());
+document.getElementById('theme').addEventListener('click', () => {
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark' ||
+    (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
+  const t = dark ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+  try { localStorage.setItem('ehcrea.theme', t); } catch (e) { /* ignore */ }
+});
+document.getElementById('about-open').addEventListener('click', () => document.getElementById('about').showModal());
+document.getElementById('help-open').addEventListener('click', () => document.getElementById('help').showModal());
+document.getElementById('about-link').addEventListener('click', e => { e.preventDefault(); document.getElementById('about').showModal(); });
+document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 setSys(SYS);
 }
+
+// Offline support: register the service worker (sw.js, next to the web manifest) so the
+// calculator keeps working without a connection and can be installed as an app.
+(function () {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  var local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  if (location.protocol !== 'https:' && !local) return;
+  var link = document.querySelector('link[rel="manifest"]');
+  var sw = new URL('sw.js', link ? link.href : location.href).href;
+  function register() { navigator.serviceWorker.register(sw).catch(function () {}); }
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register);
+})();
+
+// "Install app": a toolbar button (where the browser can install directly, e.g. Chrome/Edge)
+// and an "Install as an app" section on the About page with an install button or, where the
+// browser has no install prompt (Safari, Firefox), short instructions. Texts in EN/DE/NL/TR/ES.
+(function () {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  var TEXT = {
+    en: { title: 'Install as an app', body: 'This calculator also works offline. Install it as an app to open it in its own window from the Dock, Start menu or home screen, with or without an internet connection. Updates arrive automatically when you are online.', button: 'Install app', installed: 'You are using the installed app.', done: 'Installed. You can now open it from your apps.', mac: 'In Safari on a Mac: choose File › Add to Dock.', ios: 'On iPhone or iPad: tap Share, then Add to Home Screen.', other: 'In Chrome or Edge: click the install icon in the address bar, or open the browser menu and choose Install. In Safari on a Mac: File › Add to Dock. On iPhone or iPad: Share › Add to Home Screen.' },
+    de: { title: 'Als App installieren', body: 'Dieser Rechner funktioniert auch offline. Installieren Sie ihn als App, um ihn in einem eigenen Fenster aus dem Dock, dem Startmenü oder vom Startbildschirm zu öffnen, mit oder ohne Internetverbindung. Updates kommen automatisch, sobald Sie online sind.', button: 'App installieren', installed: 'Sie verwenden die installierte App.', done: 'Installiert. Sie können sie jetzt aus Ihren Apps öffnen.', mac: 'In Safari auf dem Mac: Ablage › Zum Dock hinzufügen.', ios: 'Auf iPhone oder iPad: Teilen tippen, dann Zum Home-Bildschirm.', other: 'In Chrome oder Edge: auf das Installationssymbol in der Adressleiste klicken oder im Browsermenü Installieren wählen. In Safari auf dem Mac: Ablage › Zum Dock hinzufügen. Auf iPhone oder iPad: Teilen › Zum Home-Bildschirm.' },
+    nl: { title: 'Installeren als app', body: 'Deze calculator werkt ook offline. Installeer hem als app om hem in een eigen venster te openen vanuit het Dock, het Startmenu of het beginscherm, met of zonder internetverbinding. Updates komen automatisch binnen zodra je online bent.', button: 'App installeren', installed: 'Je gebruikt de geïnstalleerde app.', done: 'Geïnstalleerd. Je kunt hem nu openen vanuit je apps.', mac: 'In Safari op een Mac: kies Archief › Voeg toe aan Dock.', ios: 'Op iPhone of iPad: tik op Deel en daarna op Zet op beginscherm.', other: 'In Chrome of Edge: klik op het installatiepictogram in de adresbalk of kies Installeren in het browsermenu. In Safari op een Mac: Archief › Voeg toe aan Dock. Op iPhone of iPad: Deel › Zet op beginscherm.' },
+    tr: { title: 'Uygulama olarak yükle', body: 'Bu hesaplayıcı çevrimdışı da çalışır. Dock, Başlat menüsü veya ana ekrandan kendi penceresinde, internet bağlantısı olsun ya da olmasın açmak için uygulama olarak yükleyin. Çevrimiçi olduğunuzda güncellemeler otomatik olarak gelir.', button: 'Uygulamayı yükle', installed: 'Yüklü uygulamayı kullanıyorsunuz.', done: 'Yüklendi. Artık uygulamalarınızdan açabilirsiniz.', mac: 'Mac’te Safari’de: Dosya › Dock’a Ekle.', ios: 'iPhone veya iPad’de: Paylaş’a, ardından Ana Ekrana Ekle’ye dokunun.', other: 'Chrome veya Edge’de: adres çubuğundaki yükleme simgesine tıklayın ya da tarayıcı menüsünden Yükle’yi seçin. Mac’te Safari’de: Dosya › Dock’a Ekle. iPhone veya iPad’de: Paylaş › Ana Ekrana Ekle.' },
+    es: { title: 'Instalar como aplicación', body: 'Esta calculadora también funciona sin conexión. Instálala como aplicación para abrirla en su propia ventana desde el Dock, el menú Inicio o la pantalla de inicio, con o sin conexión a internet. Las actualizaciones llegan solas cuando estás en línea.', button: 'Instalar aplicación', installed: 'Estás usando la aplicación instalada.', done: 'Instalada. Ya puedes abrirla desde tus aplicaciones.', mac: 'En Safari en un Mac: Archivo › Añadir al Dock.', ios: 'En iPhone o iPad: toca Compartir y luego Añadir a pantalla de inicio.', other: 'En Chrome o Edge: haz clic en el icono de instalación de la barra de direcciones o elige Instalar en el menú del navegador. En Safari en un Mac: Archivo › Añadir al Dock. En iPhone o iPad: Compartir › Añadir a pantalla de inicio.' }
+  };
+  // Toolbar order in every ehcrea calculator: … Install app, Help, About, theme.
+  var ABOUT_BUTTONS = '#btnAbout, #about-open, #aboutOpen, [data-dialog="about"]';
+  var HELP_BUTTONS = '#btnHelp, #help-open, #helpOpen, [data-dialog="help"]';
+  var ICON = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2v8M4.5 6.8 8 10.3l3.5-3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var prompt = null, justInstalled = false;
+
+  function lang() { var l = (document.documentElement.lang || 'en').slice(0, 2).toLowerCase(); return TEXT[l] ? l : 'en'; }
+  function tx(k) { return TEXT[lang()][k]; }
+  function installed() {
+    return justInstalled || window.navigator.standalone === true ||
+      (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches));
+  }
+  function platform() {
+    var ua = navigator.userAgent;
+    if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'ios';
+    if (/Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|Edg|Firefox|OPR/.test(ua)) return 'mac';
+    return 'other';
+  }
+  function install() {
+    if (!prompt) return;
+    var p = prompt; prompt = null;
+    p.prompt();
+    (p.userChoice || Promise.resolve({})).then(function (c) { if (c && c.outcome !== 'accepted') prompt = p; render(); });
+    render();
+  }
+
+  function addStyle() {
+    if (document.getElementById('pwa-install-style')) return;
+    var s = document.createElement('style');
+    s.id = 'pwa-install-style';
+    s.textContent =
+      '.pwa-install{margin:1rem 0;padding:.85rem 1rem;border:1px solid var(--border, var(--line, #c9ced6));border-radius:var(--radius, 10px)}' +
+      '.pwa-install h3{margin:0 0 .4rem;font-size:1rem}.pwa-install p{margin:.35rem 0}' +
+      '.pwa-install .pwa-install-cta{display:inline-flex;align-items:center;gap:.45rem;margin-top:.35rem;padding:.5rem .95rem;border:0;border-radius:999px;font:inherit;font-weight:600;cursor:pointer;background:var(--accent);color:var(--accent-ink, var(--bg, #fff))}' +
+      '.pwa-install .pwa-install-cta:hover{filter:brightness(1.08)}.pwa-install .pwa-install-cta:focus-visible{outline:2px solid var(--accent);outline-offset:2px}' +
+      '.pwa-install-btn{display:inline-flex;align-items:center;gap:.35rem}.pwa-install-btn svg{flex:none}' +
+      '@media (max-width:760px){.pwa-install-btn .pwa-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}';
+    document.head.appendChild(s);
+  }
+
+  function renderToolbar() {
+    var btn = document.querySelector('.pwa-install-btn');
+    if (!prompt || installed()) { if (btn) btn.remove(); return; }
+    var about = document.querySelector(HELP_BUTTONS) || document.querySelector(ABOUT_BUTTONS);
+    if (!about) return;
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = (about.className + ' pwa-install-btn').trim();
+      btn.addEventListener('click', install);
+      about.parentNode.insertBefore(btn, about);
+    }
+    if (btn.dataset.lang !== lang()) {
+      btn.dataset.lang = lang();
+      btn.innerHTML = ICON + '<span class="pwa-label">' + tx('button') + '</span>';
+      btn.title = tx('button');
+      btn.setAttribute('aria-label', tx('button'));
+    }
+  }
+
+  function renderAbout() {
+    var anchor = document.querySelector('.about-support');
+    if (!anchor) return;
+    var state = lang() + '|' + (installed() ? 'installed' : prompt ? 'prompt' : platform());
+    var box = anchor.parentNode.querySelector(':scope > .pwa-install');
+    if (box && box.dataset.state === state) return;
+    if (!box) { box = document.createElement('section'); box.className = 'pwa-install'; anchor.parentNode.insertBefore(box, anchor); }
+    box.dataset.state = state;
+    var html = '<h3>' + tx('title') + '</h3><p>' + tx('body') + '</p>';
+    if (installed()) html += '<p><strong>' + tx(justInstalled ? 'done' : 'installed') + '</strong></p>';
+    else if (prompt) html += '<button type="button" class="pwa-install-cta">' + ICON + '<span>' + tx('button') + '</span></button>';
+    else html += '<p>' + tx(platform()) + '</p>';
+    box.innerHTML = html;
+    var cta = box.querySelector('.pwa-install-cta');
+    if (cta) cta.addEventListener('click', install);
+  }
+
+  var busy = false;
+  function render() {
+    if (busy) return;
+    busy = true;
+    try { addStyle(); renderToolbar(); renderAbout(); } finally { busy = false; }
+  }
+
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); prompt = e; render(); });
+  window.addEventListener('appinstalled', function () { prompt = null; justInstalled = true; render(); });
+  function start() {
+    render();
+    // The About content and the page language are re-rendered by the app: keep up with it.
+    new MutationObserver(function () { if (!busy) render(); })
+      .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['lang'] });
+    new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+
+// Google Analytics 4 (one property and stream for all ehcrea calculators on ehcrea.github.io)
+// plus a short "Privacy" section on the About page with an off switch. Texts in EN/DE/NL/TR/ES.
+// - Loads only on ehcrea.github.io, and never when the browser sends Do Not Track / Global
+//   Privacy Control or the visitor turned analytics off (localStorage "ehcrea.analytics" = "off").
+// - Only origin + path is reported: ?query and #hash can hold saved inputs and share links.
+// - Offline the gtag request simply fails; the service worker does not handle it.
+(function () {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  var ID = 'G-0SRRQJ1BBN', KEY = 'ehcrea.analytics';
+  var TEXT = {
+    en: { title: 'Privacy', body: 'This site uses Google Analytics to count visits and see which calculators are used. Only the page address is sent, without your inputs or results, which stay on your device. Advertising features are off, and Google Analytics does not store IP addresses. Analytics is skipped when your browser sends Do Not Track or Global Privacy Control.', off: 'Turn off analytics on this device', on: 'Turn analytics back on', isOff: 'Analytics is off on this device.', browser: 'Your browser asks not to be tracked, so analytics is off.' },
+    de: { title: 'Datenschutz', body: 'Diese Seite verwendet Google Analytics, um Besuche zu zählen und zu sehen, welche Rechner genutzt werden. Gesendet wird nur die Seitenadresse, ohne Ihre Eingaben oder Ergebnisse; diese bleiben auf Ihrem Gerät. Werbefunktionen sind ausgeschaltet, und Google Analytics speichert keine IP-Adressen. Sendet Ihr Browser „Do Not Track“ oder „Global Privacy Control“, wird Analytics nicht geladen.', off: 'Analytics auf diesem Gerät ausschalten', on: 'Analytics wieder einschalten', isOff: 'Analytics ist auf diesem Gerät ausgeschaltet.', browser: 'Ihr Browser bittet darum, nicht verfolgt zu werden, daher ist Analytics ausgeschaltet.' },
+    nl: { title: 'Privacy', body: 'Deze site gebruikt Google Analytics om bezoeken te tellen en te zien welke calculators worden gebruikt. Alleen het paginaadres wordt verstuurd, zonder je invoer of resultaten; die blijven op je apparaat. Advertentiefuncties staan uit en Google Analytics slaat geen IP-adressen op. Als je browser Do Not Track of Global Privacy Control meestuurt, wordt Analytics niet geladen.', off: 'Analytics uitzetten op dit apparaat', on: 'Analytics weer aanzetten', isOff: 'Analytics staat uit op dit apparaat.', browser: 'Je browser vraagt om niet gevolgd te worden, dus Analytics staat uit.' },
+    tr: { title: 'Gizlilik', body: 'Bu site, ziyaretleri saymak ve hangi hesaplayıcıların kullanıldığını görmek için Google Analytics kullanır. Yalnızca sayfa adresi gönderilir; girdileriniz ve sonuçlarınız gönderilmez, cihazınızda kalır. Reklam özellikleri kapalıdır ve Google Analytics IP adreslerini saklamaz. Tarayıcınız Do Not Track veya Global Privacy Control gönderirse Analytics yüklenmez.', off: 'Bu cihazda analitiği kapat', on: 'Analitiği yeniden aç', isOff: 'Bu cihazda analitik kapalı.', browser: 'Tarayıcınız izlenmemeyi istediği için analitik kapalı.' },
+    es: { title: 'Privacidad', body: 'Este sitio usa Google Analytics para contar visitas y ver qué calculadoras se usan. Solo se envía la dirección de la página, sin tus datos ni resultados, que se quedan en tu dispositivo. Las funciones publicitarias están desactivadas y Google Analytics no almacena direcciones IP. Si tu navegador envía Do Not Track o Global Privacy Control, Analytics no se carga.', off: 'Desactivar la analítica en este dispositivo', on: 'Volver a activar la analítica', isOff: 'La analítica está desactivada en este dispositivo.', browser: 'Tu navegador pide no ser rastreado, así que la analítica está desactivada.' }
+  };
+  function lang() { var l = (document.documentElement.lang || 'en').slice(0, 2).toLowerCase(); return TEXT[l] ? l : 'en'; }
+  function tx(k) { return TEXT[lang()][k]; }
+  function stored() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function store(v) { try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) { /* private mode */ } }
+  function browserOptOut() { return navigator.globalPrivacyControl === true || navigator.doNotTrack === '1' || window.doNotTrack === '1'; }
+  function url() { return location.origin + location.pathname; }
+
+  var loaded = false, lastPath = null;
+  function pageView() {
+    if (!loaded || window['ga-disable-' + ID] || location.pathname === lastPath) return;
+    lastPath = location.pathname;
+    window.gtag('set', { page_location: url() });
+    window.gtag('event', 'page_view', { page_location: url(), page_title: document.title });
+  }
+  function load() {
+    if (loaded || location.hostname !== 'ehcrea.github.io' || stored() === 'off' || browserOptOut()) return;
+    loaded = true;
+    window['ga-disable-' + ID] = false;
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
+    window.gtag('js', new Date());
+    window.gtag('config', ID, { send_page_view: false, page_location: url(), allow_google_signals: false, allow_ad_personalization_signals: false });
+    var s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://www.googletagmanager.com/gtag/js?id=' + ID;
+    document.head.appendChild(s);
+    // The apps move between calculator pages with history.pushState/replaceState.
+    ['pushState', 'replaceState'].forEach(function (m) {
+      var orig = history[m];
+      if (typeof orig !== 'function') return;
+      history[m] = function () { var r = orig.apply(this, arguments); setTimeout(pageView, 0); return r; };
+    });
+    window.addEventListener('popstate', pageView);
+    pageView();
+  }
+  function setOff(off) {
+    store(off ? 'off' : null);
+    window['ga-disable-' + ID] = off;
+    if (!off) { if (loaded) { lastPath = null; pageView(); } else load(); }
+    render();
+  }
+
+  function addStyle() {
+    if (document.getElementById('privacy-note-style')) return;
+    var s = document.createElement('style');
+    s.id = 'privacy-note-style';
+    s.textContent =
+      '.privacy-note{margin:1rem 0;padding:.85rem 1rem;border:1px solid var(--border, var(--line, #c9ced6));border-radius:var(--radius, 10px)}' +
+      '.privacy-note h3{margin:0 0 .4rem;font-size:1rem}.privacy-note p{margin:.35rem 0}' +
+      '.privacy-note .privacy-toggle{margin-top:.25rem;padding:.4rem .85rem;border:1px solid var(--border-strong, var(--border, var(--line, #8a929e)));border-radius:999px;font:inherit;cursor:pointer;background:transparent;color:inherit}' +
+      '.privacy-note .privacy-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}';
+    document.head.appendChild(s);
+  }
+  function render() {
+    var anchor = document.querySelector('.about-support');
+    if (!anchor) return;
+    var off = stored() === 'off', browser = browserOptOut();
+    var state = lang() + '|' + (browser ? 'browser' : off ? 'off' : 'on');
+    var box = anchor.parentNode.querySelector(':scope > .privacy-note');
+    if (box && box.dataset.state === state) return;
+    addStyle();
+    if (!box) { box = document.createElement('section'); box.className = 'privacy-note'; anchor.parentNode.insertBefore(box, anchor.nextSibling); }
+    box.dataset.state = state;
+    var html = '<h3>' + tx('title') + '</h3><p>' + tx('body') + '</p>';
+    if (browser) html += '<p>' + tx('browser') + '</p>';
+    else html += (off ? '<p>' + tx('isOff') + '</p>' : '') + '<button type="button" class="privacy-toggle">' + tx(off ? 'on' : 'off') + '</button>';
+    box.innerHTML = html;
+    var btn = box.querySelector('.privacy-toggle');
+    if (btn) btn.addEventListener('click', function () { setOff(!off); var b = box.querySelector('.privacy-toggle'); if (b) b.focus(); });
+  }
+  function start() {
+    load();
+    render();
+    new MutationObserver(render).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();

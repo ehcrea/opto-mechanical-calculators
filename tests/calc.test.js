@@ -1,5 +1,5 @@
-/* Reproduces the book's design examples with calc.js. Run: node validate.js */
-const C = require('./calc.js');
+/* Reproduces the book's design examples with calc.js. Run: node tests/calc.test.js */
+const C = require('../js/calc.js');
 const IN = 0.0254, LBF = 4.4482216, PSI = 6894.757, LB = 0.45359237, PPMF = 1.8e-6, LBIN3 = 27679.9;
 let pass = 0, fail = 0;
 const rows = [];
