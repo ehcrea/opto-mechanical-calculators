@@ -511,9 +511,189 @@ function spider({ m, n, delta, h, L, r, E, rho }) {
   return { kt, b, thetaT: 1 / (n * r * r * kt), kRot: n * r * r * kt, fn: Math.sqrt(G0 / delta) / (2 * Math.PI), mass: n * b * h * L * rho };
 }
 
+/* ---------- Phase 4a ---------- */
+
+/* Static fatigue and proof testing (Vol. 1 Sec. 11.3.5-11.3.6, Eqs. 11.25, 11.27, 11.28, 11.32).
+   s0: short-term strength measured over t0; n: stress-corrosion exponent; FS: safety factor;
+   A/A0, m: optional Weibull area scaling; sA: service stress; rp: proof-test ratio σp/σA;
+   KIC, Y (K_I = Y·σ·√a), v0: crack velocity at K_IC, so that v = v0·(K_I/K_IC)^n. */
+function fatigue({ n, s0, t0, tf, FS, A, A0, m, sA, rp, KIC, Y, v0, tLife }) {
+  const area = A && A0 && m ? (A / A0) ** (-1 / m) : 1;
+  const sAllow = s0 / FS * (tf / t0) ** (-1 / n) * area;               // Eq. 11.28
+  const tAtS = t0 * (s0 * area / sA) ** n;                              // Eq. 11.27
+  const base = 2 * KIC * KIC / (v0 * Y * Y * sA * sA * (n - 2));
+  const tProof = base * rp ** (n - 2);                                  // Eq. 11.32 (v0 form)
+  const rpReq = tLife > 0 ? Math.max(1, (tLife / base) ** (1 / (n - 2))) : null;
+  const aProof = (KIC / (Y * rp * sA)) ** 2;                            // largest flaw that survives the proof test
+  return { sAllow, tAtS, tProof, rpReq, aProof, sp: rp * sA, area };
+}
+const nFromCTE = a => 38 - 2.6 * a * 1e6;                               // Eq. 11.25, a in 1/K -> ppm
+
+/* Modified Bessel functions I0, I1 (exact series; asymptotic ratio for large x). */
+function besselI(x) {
+  if (x > 40) { const r = 1 - 1 / (2 * x) - 1 / (8 * x * x); return { I0: Infinity, I1: Infinity, ratio: r }; }
+  let s0 = 0, s1 = 0, t0 = 1, t1 = x / 2;
+  for (let k = 0; k < 300; k++) {
+    if (k) { t0 *= (x / 2) ** 2 / (k * k); t1 *= (x / 2) ** 2 / (k * (k + 1)); }
+    s0 += t0; s1 += t1;
+    if (t0 < s0 * 1e-17 && t1 < s1 * 1e-17) break;
+  }
+  return { I0: s0, I1: s1, ratio: s1 / s0 };
+}
+
+/* Shear stress in a cemented or bonded joint from differential contraction (Chen & Nelson 2D method;
+   Vol. 1 Eqs. 4.32, 11.89-11.96, Design Examples 11.13-11.14). Circular bond of radius R. */
+function bondStress({ a1, a2, E1, E2, nu1, nu2, t1, t2, Ee, nue, te, R, dT }) {
+  const Se = Ee / (2 * (1 + nue));                                                     // Eq. 4.32
+  const beta = Math.sqrt(Se / te * ((1 - nu1 * nu1) / (E1 * t1) + (1 - nu2 * nu2) / (E2 * t2))); // Eq. 11.90
+  const x = beta * R, B = besselI(x), q = B.ratio;                                     // Eq. 11.91
+  // C_i divided by I0 to stay finite for large x (Eqs. 11.92-11.93)
+  const c1 = -(2 / (1 + nu1)) * ((1 - nu1) * q / x - 1), c2 = -(2 / (1 + nu2)) * ((1 - nu2) * q / x - 1);
+  const Ss = Math.abs(2 * (a1 - a2) * dT * Se * q / (te * beta * (c1 + c2)));            // Eq. 11.89
+  return { Se, beta, x, I0: B.I0, I1: B.I1, C1: c1 * B.I0, C2: c2 * B.I0, Ss, strain: Math.abs((a1 - a2) * dT) };
+}
+
+/* Axial and radial dimensions of a lens/spacer stack in a cell at TA, Tmin, Tmax (Vol. 1 Sec. 11.7.5, Tables 11.12-11.14).
+   items: [{ t, a, r, lens }]; the cell wall between the contacts has the stack length at TA.
+   comp: index of the spacer lengthened (and lens trim shortened) to athermalize; trim: index of the lens shortened. */
+function thermStack({ items, aC, rC, TA, Tmin, Tmax, comp, trim }) {
+  const L = items.reduce((s, i) => s + i.t, 0), SA = items.reduce((s, i) => s + i.t * i.a, 0);
+  const at = T => {
+    const dT = T - TA, stack = L + SA * dT, cell = L * (1 + aC * dT);
+    return { T, dT, stack, cell, dStack: SA * dT, dCell: L * aC * dT, dd: (L * aC - SA) * dT,
+      clear: items.map(i => rC * (1 + aC * dT) - i.r * (1 + i.a * dT)) };
+  };
+  let xComp = null;
+  if (comp != null && trim != null && items[comp] && items[trim] && items[comp].a !== items[trim].a) {
+    xComp = (L * aC - SA) / (items[comp].a - items[trim].a);
+  }
+  return { L, SA, aStack: SA / L, hi: at(Tmax), lo: at(Tmin), xComp,
+    compT: xComp != null ? items[comp].t + xComp : null, trimT: xComp != null ? items[trim].t - xComp : null };
+}
+
+/* Thin dome under aerodynamic pressure and launch acceleration (Vol. 1 Eqs. 6.3-6.6, Design Examples 6.2-6.3).
+   c is the constant subtracted inside the bracket of Eq. 6.3 (1; the book example used cos θ). */
+const pitotRatio = (M, eta) => ((eta + 1) / 2 * M * M) ** (eta / (eta - 1)) * (2 * eta * M * M / (eta + 1) - (eta - 1) / (eta + 1)) ** (-1 / (eta - 1)); // Eq. 6.5
+function domeStress(R, dP, t, th, c = 1) {
+  return R * dP / (2 * t) * (Math.cos(th) * (1.6 + 2.44 * Math.sin(th) * Math.sqrt(R / t)) - c);  // Eq. 6.3
+}
+function domeThickness(R, dP, th, sAllow, c = 1) {
+  let lo = R * 1e-5, hi = R;
+  if (domeStress(R, dP, hi, th, c) > sAllow) return Infinity;
+  for (let i = 0; i < 200; i++) { const t = Math.sqrt(lo * hi); if (domeStress(R, dP, t, th, c) > sAllow) lo = t; else hi = t; }
+  return hi;
+}
+function dome({ src, M, eta, Pinf, dP, R, th, SF, fs, t, rho, aG }) {
+  const ratio = src === 'mach' ? pitotRatio(M, eta) : null;
+  const P = src === 'mach' ? Pinf * (ratio - 1) : src === 'accel' ? rho * t * aG * G0 : dP;   // Eqs. 6.4, 6.6
+  const sAllow = SF / fs, tReq = src === 'accel' ? null : domeThickness(R, P, th, sAllow);
+  const s = domeStress(R, P, t, th);
+  return { ratio, Pst: ratio ? Pinf * ratio : null, dP: P, sAllow, tReq, s, sf: SF / s, DG: 2 * R * Math.sin(th) };
+}
+
+/* Shock, random vibration and settling of a single-degree-of-freedom mount (Vol. 2 Eqs. 1.29-1.32, DE 1.5-1.6). */
+function shock({ fn, Q, psd, x1, settle }) {
+  if (!(Q > 0.5)) return { error: 'Q must be above 0.5 (less than critical damping) for the ringing of Eq. 1.31.' };
+  const Arms = Math.sqrt(Math.PI / 2 * fn * Q * psd);                  // Eq. 1.29 (g)
+  const Xrms = Arms * G0 / (4 * Math.PI ** 2 * fn * fn);               // Eq. 1.30
+  const tau = Q / (Math.PI * fn);                                      // decay to 1/e (Eq. 1.31 envelope)
+  const tSettle = tau * Math.log(1 / settle);                          // Eq. 1.32 for settle = 1 %
+  const zeta = 1 / (2 * Q), overshoot = Q > 0.5 ? 1 + Math.exp(-Math.PI * zeta / Math.sqrt(1 - zeta * zeta)) : 1;
+  const fd = fn * Math.sqrt(1 - 1 / (4 * Q * Q));
+  const x = t => x1 * Math.exp(-Math.PI * fn * t / Q) * Math.cos(2 * Math.PI * fd * t);   // Eq. 1.31
+  return { Arms, A3: 3 * Arms, Xrms, X3: 3 * Xrms, tau, tSettle, overshoot, peak: overshoot * x1, fd, zeta, x };
+}
+
+/* Horizontal-axis edge support, Schwesinger (Vol. 2 Eqs. 3.1-3.3, Tables 3.1-3.2).
+   Returns delta = C_K·ρ·g·D²/(E·λ) in waves (the book's δrms) and the C_K used. */
+const SCHW_K = [0, 0.1, 0.2, 0.3];
+const SCHW = { v45: [0.0548, 0.0832, 0.1152, 0.1480], push: [0, 0.0018, 0.0036, 0.0055], strap: [0.00743, 0.0182, 0.0301, 0.0421] };
+const VUK = { one: [0.06654, 0.7894, 0.4825], v45: [0.05466, 0.2786, 0.1100], v30: [0.09342, 0.7992, 0.6875], strap: [0.00074, 0.1067, 0.0308], push: [0, 0.0176, 0.0025] };
+function schwesingerCK(type, K) {
+  const t = SCHW[type];
+  if (!t || K < 0 || K > 0.3) return null;
+  const i = Math.min(2, Math.floor(K / 0.1)), f = (K - SCHW_K[i]) / 0.1;
+  return t[i] + f * (t[i + 1] - t[i]);
+}
+const vukCK = (type, K) => { const a = VUK[type]; return a[0] + a[1] * K + a[2] * K * K; };   // Eq. 3.3
+function hSupport({ type, D, t, R, rho, E, lam, limit, src }) {
+  const K = R ? D * D / (8 * t * Math.abs(R)) : 0;                                        // Eq. 3.2
+  const cS = schwesingerCK(type, K), cV = vukCK(type, K);
+  const CK = src === 'vuk' || cS == null ? cV : cS;
+  const unit = rho * G0 / (E * lam);
+  const delta = CK * unit * D * D;                                                        // Eq. 3.1
+  const Dmax = limit > 0 && CK > 0 ? Math.sqrt(limit / (CK * unit)) : Infinity;            // same K
+  return { K, cS, cV, CK, delta, wf: 2 * delta, Dmax, fno: R ? Math.abs(R) / (2 * D) : Infinity, usedS: CK === cS };
+}
+
+/* Hindle nine-point whiffletree (Vol. 2 Sec. 4.5, Eqs. 4.12-4.15) */
+function hindle({ D, W }) {
+  const RE = Math.sqrt(3) / 6 * D, RI = Math.sqrt(3) / 12 * D, RO = Math.sqrt(6) / 6 * D, RS = 0.304 * D;
+  const phi = Math.acos(Math.min(1, (3 * RS - RI) / (2 * RO)));           // outer points at ±φ about each plate axis
+  const P = [[RI, 0], [RO * Math.cos(phi), RO * Math.sin(phi)], [RO * Math.cos(phi), -RO * Math.sin(phi)]];
+  const side = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  return { RE, RI, RO, RS, phi, r3: 0.645 * D / 2, Wpt: W / 9, Wplate: W / 3, sOut: side(P[1], P[2]), sIn: side(P[0], P[1]), areaIn: (2 * RE / D) ** 2 };
+}
+
+/* Lifting stress of a large mirror (Vol. 2 Eqs. 5.12-5.13, Design Examples 5.2-5.3); ρ·g is weight density, ν = 0.3 */
+function handling({ type, d, d0, h, rho }) {
+  const w = rho * G0, k = d0 / d;
+  const s = type === 'edge' ? (0.647 - 0.467 * k - 0.201 * k * k) * w * d * d / h : 2.58 * Math.exp(-3.35 * k) * w * d * d / h;
+  return { s, k, inRange: type === 'edge' ? k <= 0.8 : k >= 0.1 && k <= 0.8, mass: rho * Math.PI / 4 * (d * d - d0 * d0) * h };
+}
+
+/* Ball-and-socket defining point: friction moment (Vol. 2 Eq. 5.3, Design Example 5.1) */
+function ballJoint({ mu, F, R, th, phi }) {
+  const M = mu * F * R / Math.tan(th) * Math.sin(phi);
+  return { M };
+}
+const ballRadius = ({ MB, mu, F, th, phi }) => MB * Math.tan(th) / (mu * F * Math.sin(phi));
+
+/* Serrurier truss and Airy points (Vol. 2 Eqs. 7.32-7.34) */
+const serrDefl = (P, b, E, a, L) => P * b / (4 * E * a) * (4 * L * L / (b * b) + 1) ** 1.5;   // Eq. 7.34
+function serrurier({ PA, PB, LA, LB, b, E, aA, aB, el }) {
+  const c = Math.cos(el);
+  const dA = serrDefl(PA * c, b, E, aA, LA), dB = serrDefl(PB * c, b, E, aB, LB);
+  const aBreq = aA * (PB / PA) * ((4 * LB * LB / (b * b) + 1) / (4 * LA * LA / (b * b) + 1)) ** 1.5;
+  return { dA, dB, diff: dA - dB, aBreq, tilt: (dA - dB) / (LA + LB) };
+}
+const airyN = (LB, N) => LB / Math.sqrt(N * N - 1);                                                // Eq. 7.32
+const airyEnd = (LB, W0, WB) => LB / 2 * (1 - Math.sqrt(1 - WB / (6 * (W0 / 2 + WB / 4))));          // Eq. 7.33
+
+/* Two-mirror periscope (Vol. 1 Eqs. 9.1-9.5, Design Example 9.1). dy: vertical separation, dx: horizontal offset, delta: final deviation. */
+function periscope({ dy, dx, delta }) {
+  const s = Math.atan(dx / dy) / D2R, d = delta / D2R;
+  const th1 = (s + 90) / 2, th2 = (d - s - 90) / 2;
+  return { sigma: s * D2R, th1: th1 * D2R, th2: th2 * D2R, d1: (180 - 2 * th1) * D2R, d2: (d + s - 90) * D2R, path: Math.hypot(dx, dy) };
+}
+
+/* Thin wedge, Risley pair and Fresnel reflectance (Vol. 1 Eqs. 7.142-7.143, 9.15-9.18, Design Example 9.3) */
+const fresnel = n => ((n - 1) / (n + 1)) ** 2;                                                     // Eq. 9.15
+function fresnelOblique(n, I) {
+  if (I === 0) return { Rs: fresnel(n), Rp: fresnel(n), R: fresnel(n) };
+  const Ip = Math.asin(Math.sin(I) / n);
+  const Rs = Math.sin(I - Ip) ** 2 / Math.sin(I + Ip) ** 2, Rp = Math.tan(I - Ip) ** 2 / Math.tan(I + Ip) ** 2;
+  return { Rs, Rp, R: (Rs + Rp) / 2 };                                                             // Eq. 9.16
+}
+function arCoat(n1, n2, n3) {
+  const R12 = ((n2 - n1) / (n2 + n1)) ** 2, R23 = ((n3 - n2) / (n3 + n2)) ** 2;
+  return { ideal: Math.sqrt(n1 * n3), R: (Math.sqrt(R12) - Math.sqrt(R23)) ** 2, R12, R23 };       // Eqs. 9.17-9.18
+}
+function wedge({ n, V, th, beta, I, nf }) {
+  const dev = (n - 1) * th;                                                                         // Eq. 7.142
+  const exact = Math.asin(Math.min(1, n * Math.sin(th))) - th;                                      // normal incidence on the first face
+  const dn = V > 0 ? (n - 1) / V : 0, disp = dn * th;                                               // Eq. 7.143, dn = nF - nC
+  const risley = 2 * dev * Math.cos(beta);
+  const R1 = fresnelOblique(n, I).R, R0 = fresnel(n), co = nf > 1 ? arCoat(1, nf, n) : null;
+  const Rs = co ? co.R : R0;
+  return { dev, exact, dn, disp, risley, R0, R1, Rs, co, T2: (1 - Rs) ** 2, ghost: Rs * Rs, ghostAng: 2 * n * th };
+}
+
 const OMC = { G0, D2R, sag, lensMass, lensPreload, retainer, elastomer, elastomerDecenter, contactStress, radialThermal,
   preloadK3, weibull, weibullStress, windowCalc, pressureFromAccel, pressureFromMach, plateShift, prism, bond, bondAccel, miles, merit,
   flange, clips, straddle, resilientPad, spacer, padStress, offsetBend, fracture, selfWeight, selfWeightThickness, porroField,
   footprint, strut, cls, leaf, CRMS, errorBudget, mirrorSag, supportsN, ringSupport, csPoly, CS3, CS6, PSI_CELL, lightweight, quiltFace,
-  mirrorCG, thermalMirror, barrel, defocus, truss, spider };
+  mirrorCG, thermalMirror, barrel, defocus, truss, spider,
+  fatigue, nFromCTE, besselI, bondStress, thermStack, pitotRatio, domeStress, domeThickness, dome, shock, schwesingerCK, vukCK, hSupport, hindle,
+  handling, ballJoint, ballRadius, serrDefl, serrurier, airyN, airyEnd, periscope, fresnel, fresnelOblique, arCoat, wedge };
 if (typeof module !== 'undefined') module.exports = OMC;

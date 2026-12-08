@@ -25,6 +25,7 @@ const UNITS = {
   kic: { SI: ['MPa·√m', 1e6], US: ['ksi·√in', 1e3 * PSI * Math.sqrt(IN)] },
   se: { SI: ['1/m²', 1], US: ['1/in²', 1 / (IN * IN)] }, adens: { SI: ['kg/m²', 1], US: ['lb/ft²', LB / 0.09290304] },
   time: { SI: ['h', 3600] }, cond: { SI: ['W/(m·K)', 1], US: ['BTU/(h·ft·°F)', 1.730735] }, cp: { SI: ['J/(kg·K)', 1], US: ['BTU/(lb·°F)', 4186.8] },
+  sec: { SI: ['s', 1] }, life: { SI: ['years', 3.15576e7] }, vel: { SI: ['m/s', 1], US: ['in/s', IN] },
   rcompl: { SI: ['µrad/(N·m)', 1e-6], US: ['µrad/(lbf·in)', 1e-6 / (LBF * IN)] },
   none: { SI: ['', 1] }, pct: { SI: ['%', 0.01] }, waves: { SI: ['waves', 1] }
 };
@@ -138,7 +139,9 @@ const KICS = [['Corning 7940 fused silica', 0.74], ['Corning 7971 ULE', 0.75], [
 SRC.kic = () => KICS;
 
 /* ---------- calculator definitions (all values SI) ---------- */
-const mm = 1e-3, MPa = 1e6, GPa = 1e9, ppm = 1e-6;
+const mm = 1e-3, MPa = 1e6, GPa = 1e9, ppm = 1e-6, PPMF = 1.8e-6, YR = 3.15576e7;
+/* stress-corrosion exponent n, Vol. 1 Table 11.6 */
+SRC.fat = () => [['N-BK7', 20], ['Zerodur', 31], ['Fused silica', 35], ['ZnSe', 40], ['CaF₂', 50], ['ZnS', 76], ['ULE', 27], ['MgF₂', 10]].map(([name, n]) => ({ name, n, cat: '' }));
 const CALCS = [
 { id: 'materials', group: 'Materials', title: 'Materials library', lib: true,
   ref: 'Vol. 1 Tables 3.2, 3.12, 3.17, 6.1 · figures of merit Sec. 3.3' },
@@ -160,6 +163,28 @@ const CALCS = [
   },
   method: ['fN = (1/2π)·√(k/m)  (Eq. 2.1)', 'σ = √(π·fN·PSD / (4ζ)) = √((π/2)·fN·Q·PSD)  (Eq. 2.2)', 'Design to 3σ; displacement = σ·g/(2πfN)²'],
   notes: ['Assumes a flat PSD across fN and a single dominant mode.'] },
+
+{ id: 'shock', group: 'Environment', title: 'Shock, random response and settling', ref: 'Vol. 2 Sec. 1.8.2–1.8.3, Eqs. 1.29–1.32, Design Examples 1.5–1.6',
+  intro: 'Response of a mount with a known natural frequency and Q to a flat random input, how far a step shock overshoots, and how long the ringing takes to settle.',
+  inputs: [{ h: 'Mount' }, { id: 'fn', label: 'Natural frequency fn', q: 'hz', def: 393 }, { id: 'Q', label: 'Quality factor Q', q: 'none', def: 35, note: 'Q = 1/(2ζ); 10–50 for bolted metal' },
+    { h: 'Random input' }, { id: 'psd', label: 'Input PSD (flat)', q: 'psd', def: 0.02 },
+    { h: 'Shock' }, { id: 'x1', label: 'Step amplitude', q: 'slen', def: 10e-6 }, { id: 'settle', label: 'Settled when the ringing falls to', q: 'pct', def: 0.01 }],
+  example: { label: 'Design Examples 1.5–1.6', vals: { fn: 393, Q: 35, psd: 0.02, settle: 0.01 }, book: [['rms acceleration', 21, 'g'], ['rms displacement', 33e-6, 'slen'], ['settling time', 0.131, 'sec']] },
+  compute: v => OMC.shock(v),
+  hero: r => ['Settling time', r.tSettle, 'sec'],
+  results: r => [['rms acceleration (Eq. 1.29)', r.Arms, 'g'], ['3σ acceleration', r.A3, 'g'], ['rms displacement (Eq. 1.30)', r.Xrms, 'slen'], ['3σ displacement', r.X3, 'slen'],
+    ['Peak response to the step', r.peak, 'slen'], ['Overshoot factor', r.overshoot, 'none'], ['Damped frequency', r.fd, 'hz'], ['Time constant (1/e)', r.tau, 'sec']],
+  flags: () => [['A suddenly applied load can reach about twice its static effect: hence the rule-of-thumb safety factor of 2.', true]],
+  draw(W, H, v, r) {
+    const tEnd = Math.max(r.tSettle * 1.2, 6 / v.fn), n = Math.min(1500, Math.max(300, Math.round(tEnd * v.fn * 24)));
+    const pts = range(0, tEnd, n).map(t => [t * 1e3, r.x(t) / v.x1]);
+    const F = frame(W, H, { x: [0, tEnd * 1e3], y: [-1.05, 1.05], xl: 'time after the shock (ms)', yl: 'response / step amplitude' });
+    const env = range(0, tEnd, 120).map(t => [t * 1e3, Math.exp(-Math.PI * v.fn * t / v.Q)]);
+    const xs = F.X(r.tSettle * 1e3);
+    return F.s + `<path d="${path(pts, F.X, F.Y)}" fill="none" stroke="var(--accent)" stroke-width="1.5"/><path d="${path(env, F.X, F.Y)}" fill="none" stroke="var(--text)" stroke-dasharray="5 4"/><path d="${path(env.map(p => [p[0], -p[1]]), F.X, F.Y)}" fill="none" stroke="var(--text)" stroke-dasharray="5 4"/><line x1="${xs}" x2="${xs}" y1="${F.M.t}" y2="${H - F.M.b}" stroke="var(--ok)" stroke-width="2" stroke-dasharray="6 4"/><text x="${xs - 6}" y="${F.M.t + 14}" text-anchor="end" fill="var(--ok)">settled ${esc(nf(r.tSettle * 1e3, 3))} ms</text>`;
+  },
+  method: ['A_rms = √((π/2)·fn·Q·PSD) in g (Eq. 1.29); X_rms = A_rms·g/(4π²fn²) (Eq. 1.30); design to 3σ', 'x(t) = x1·e^(−π·fn·t/Q)·cos(2π·fn·t·√(1 − 1/(4Q²))) (Eq. 1.31)', 't(1 %) = ln(100)·Q/(π·fn) = 1.466·Q/fn (Eq. 1.32)', 'Step overshoot 1 + exp(−πζ/√(1 − ζ²)), ζ = 1/(2Q)'],
+  notes: ['Eq. 1.31 is written for an instantaneous step; a real shock with finite rise time gives less response, so these are worst-case figures.', 'For a flat PSD the rms acceleration grows as √fn and the displacement falls as fn^−1.5: stiffening helps settling and displacement, not acceleration.'] },
 
 { id: 'lens-weight', group: 'Lens mounting', title: 'Lens weight and centre of gravity', ref: 'Vol. 1 Sec. 4.3, Eqs. 4.1–4.9',
   intro: 'Volume, mass and axial CG of a singlet with spherical or flat surfaces, integrated exactly over the aperture.',
@@ -370,6 +395,47 @@ const CALCS = [
   method: ['ΔP = K3·ΔT (Eq. 11.66)', 'K3 = −(αM − αG)·tE / (CG + CM), CG = 2tE/(EG·AG), CM = tE/(EM·AM) (Eq. 11.72)', 'AG = 2π·yC·tE, or π/4·(DG − tE + 2yC)(DG + tE − 2yC) when 2yC + tE > DG (Eq. 11.73a, b)', 'AM = π·tC·(DM + tC) (Eq. 11.74)'],
   notes: ['Bulk compression only. Surface deformation and retainer bending (Table 11.11, steps 2–5) make the real K3 smaller in magnitude, so this is conservative for preload loss.', 'The book example implies a 0.06 in cell wall from A_M = 0.4829 in².', 'In Table 11.11 a stiff retainer keeps K3 near the bulk value (−27.9 lbf/°F), while a compliant one cuts it to −3.6 lbf/°F: add axial compliance when preload is lost when hot.'] },
 
+{ id: 'stack', group: 'Interface stress', title: 'Lens stack thermal dimensions', ref: 'Vol. 1 Sec. 11.7.5, Tables 11.12–11.14',
+  intro: 'Axial and radial dimensions of a lens and spacer stack in its cell at the assembly, highest and lowest temperatures, and the spacer change that makes the stack athermal.',
+  inputs: [{ h: 'Cell' }, { mat: 'cm', label: 'Cell material', cats: METAL, map: { aC: 'a' } }, { id: 'aC', label: 'Cell CTE', q: 'cte', def: 13.1 * PPMF }, { id: 'rC', label: 'Cell bore radius', q: 'len', def: 0.801 * IN },
+    ...[['L1 (lens)', 0.118, 4.5], ['S1 (spacer)', 0.112, 13.1], ['L2 (lens)', 0.53, 3.9], ['S2 (spacer)', 0.058, 13.1], ['L3 (lens)', 0.246, 3.5]].flatMap(([n, t, a], i) => [{ h: n },
+      { id: 't' + i, label: 'Length at contact height', q: 'len', def: t * IN, note: i === 0 ? '0 = not used' : undefined }, { id: 'a' + i, label: 'CTE', q: 'cte', def: a * PPMF }, { id: 'r' + i, label: 'Outer radius', q: 'len', def: 0.8 * IN }]),
+    { h: 'Temperatures' }, { id: 'TA', label: 'Assembly', q: 'temp', def: 20 }, { id: 'Tmin', label: 'Minimum', q: 'temp', def: -62.22 }, { id: 'Tmax', label: 'Maximum', q: 'temp', def: 71.11 },
+    { id: 'comp', label: 'Athermalize by lengthening', type: 'select', def: 's2', opts: [['s2', 'S2, shortening L2 (step bevel)'], ['s1', 'S1, shortening L2'], ['none', 'Nothing']] }],
+  example: { label: 'Tables 11.12–11.13', vals: { aC: 13.1 * PPMF, rC: 0.801 * IN, t0: 0.118 * IN, a0: 4.5 * PPMF, t1: 0.112 * IN, a1: 13.1 * PPMF, t2: 0.53 * IN, a2: 3.9 * PPMF, t3: 0.058 * IN, a3: 13.1 * PPMF, t4: 0.246 * IN, a4: 3.5 * PPMF, r0: 0.8 * IN, r1: 0.8 * IN, r2: 0.8 * IN, r3: 0.8 * IN, r4: 0.8 * IN, TA: 20, Tmin: -62.22, Tmax: 71.11 },
+    book: [['cell minus stack at Tmax', 0.000759 * IN, 'slen'], ['at Tmin', -0.001221 * IN, 'slen'], ['L1 radial clearance at Tmax', 0.001634 * IN, 'slen']] },
+  compute(v) {
+    const items = [0, 1, 2, 3, 4].map(i => ({ t: v['t' + i], a: v['a' + i], r: v['r' + i] })).filter(i => i.t > 0);
+    const idx = [0, 1, 2, 3, 4].filter(i => v['t' + i] > 0), pos = k => idx.indexOf(k);
+    const [ci, ti] = v.comp === 's2' ? [3, 2] : v.comp === 's1' ? [1, 2] : [null, null];
+    const r = OMC.thermStack({ items, aC: v.aC, rC: v.rC, TA: v.TA, Tmin: v.Tmin, Tmax: v.Tmax, comp: ci == null || pos(ci) < 0 ? null : pos(ci), trim: ti == null || pos(ti) < 0 ? null : pos(ti) });
+    r.names = idx.map(i => ['L1', 'S1', 'L2', 'S2', 'L3'][i]); r.items = items;
+    return r;
+  },
+  hero: r => ['Cell minus stack at the minimum temperature', r.lo.dd, 'slen'],
+  results: (r, v) => [['Stack length at assembly', r.L, 'len'], ['Effective CTE of the stack', r.aStack, 'cte'], ['Cell minus stack at Tmax (gap opens if +)', r.hi.dd, 'slen', '', r.hi.dd > 0 ? 'bad' : ''],
+    ['Cell minus stack at Tmin (squeeze if −)', r.lo.dd, 'slen', '', r.lo.dd < 0 ? 'bad' : ''],
+    ...r.names.map((n, i) => [`${n} radial clearance at Tmax`, r.hi.clear[i], 'slen']),
+    ...r.names.map((n, i) => [`${n} radial clearance at Tmin`, r.lo.clear[i], 'slen', '', r.lo.clear[i] < 0 ? 'bad' : '']),
+    ...(r.compT != null ? [['Athermal compensating spacer length', r.compT, 'len'], ['Trimmed lens length (step bevel)', r.trimT, 'len']] : [])],
+  flags: (r, v) => [r.hi.dd > 0 ? ['At Tmax the cell grows more than the stack: preload is lost and the lenses can rattle and decentre.', false] : ['Preload is kept at Tmax.', true],
+    r.lo.dd < 0 ? ['At Tmin the cell shrinks onto the stack: preload and axial stress rise (see Preload vs temperature).', false] : ['No added axial squeeze at Tmin.', true],
+    ...(Math.min(...r.lo.clear) < 0 ? [['A negative radial clearance at Tmin means the cell bore touches that part: radial stress builds up.', false]] : []),
+    ...(r.compT != null && (r.compT < 0 || r.trimT < 0) ? [['The athermal solution needs a negative length: choose other materials.', false]] : [])],
+  draw(W, H, v, r) {
+    const n = r.items.length, L = r.L, x0 = 40, span = W - 80, k = span / L, y = H / 2 - 10, hgt = Math.min(110, H * 0.45);
+    let s = `<rect x="${x0 - 8}" y="${y - hgt / 2 - 22}" width="${span + 16}" height="12" fill="var(--text-3)"/><rect x="${x0 - 8}" y="${y + hgt / 2 + 10}" width="${span + 16}" height="12" fill="var(--text-3)"/>`;
+    let x = x0;
+    r.items.forEach((it, i) => { const w = it.t * k, lens = r.names[i][0] === 'L';
+      s += `<rect x="${x}" y="${y - (lens ? hgt / 2 : hgt / 2 - 10)}" width="${w}" height="${lens ? hgt : hgt - 20}" fill="${lens ? 'var(--glass)' : 'var(--text-3)'}" stroke="var(--text)" stroke-width="1.5"/>`;
+      if (w > 18) s += `<text x="${x + w / 2}" y="${y + 4}" text-anchor="middle">${r.names[i]}</text>`; x += w; });
+    s += `<text x="${x0}" y="${y - hgt / 2 - 30}">cell</text>`;
+    s += `<text x="${W / 2}" y="${H - 30}" text-anchor="middle">Tmax: cell − stack ${esc(fq(r.hi.dd, 'slen', 3))}</text><text x="${W / 2}" y="${H - 10}" text-anchor="middle">Tmin: cell − stack ${esc(fq(r.lo.dd, 'slen', 3))}</text>`;
+    return s;
+  },
+  method: ['Each length at T: t·(1 + α·(T − TA)); the cell wall between the contacts has the stack length at TA', 'Δ(ΔL) = L·αcell·ΔT − Σ ti·αi·ΔT (Table 11.12)', 'Radial clearance at T = rcell·(1 + αcell·ΔT) − ri·(1 + αi·ΔT) (Table 11.13)', 'Athermal: lengthen a spacer by x and shorten a lens by x, x = (L·αcell − Σ ti·αi)/(αspacer − αlens) (Table 11.14)'],
+  notes: ['Defaults are the aluminium triplet of Fig. 11.43a. Table 11.14\'s fix (CRES 416 cell, CRES 303 spacer 2, step-bevelled lens 2) gives a spacer of 0.122737 in, which this calculator reproduces.', 'Lengths are at the height where the mount touches the lens; changing the contact height changes the edge thickness.'] },
+
 { id: 'weibull', group: 'Interface stress', title: 'Glass strength (Weibull)', ref: 'Vol. 1 Sec. 11.3.3, Eq. 11.14, Table 11.4',
   intro: 'Probability that an optic fails at a given tensile stress, from two-parameter Weibull statistics.',
   inputs: [{ mat: 'wb', src: 'wb', label: 'Material and finish (Table 11.4)', map: { m: 'm', s0: 's0', A0: 'A0' } },
@@ -458,6 +524,55 @@ const CALCS = [
   method: ['σ_cr = K_IC / (Y·√(π·c)) (Eq. 11.12a with K_I = Y·σ·√(πc))', 'c_cr = (K_IC / (Y·σ))² / π'],
   notes: ['The ULE example in Sec. 11.3.2 (K_IC = 0.7 MPa·√m, 350 µm flaw, 19 MPa) needs Y = 1.12; Eq. 11.12b as printed corresponds to Y = √π.', 'The 6.9 MPa (1000 psi) default is the book\'s rule of thumb for tensile stress in glass (Sec. 11.4.2).'] },
 
+{ id: 'fatigue', group: 'Interface stress', title: 'Static fatigue and proof testing', ref: 'Vol. 1 Sec. 11.3.5–11.3.6, Eqs. 11.25, 11.27, 11.28, 11.32, Table 11.6',
+  intro: 'Glass under sustained tension weakens as moisture grows its flaws. Find the stress it can carry for a lifetime, the life at a given stress, and what a proof test guarantees.',
+  inputs: [{ mat: 'fm', src: 'fat', label: 'Material (Table 11.6)', map: { n: 'n' }, fc: { n: 1 } },
+    { h: 'Stress corrosion' }, { id: 'n', label: 'Exponent n', q: 'none', def: 20, note: 'Eq. 11.25 estimate: n ≈ 38 − 2.6·α (ppm/K)' },
+    { h: 'Allowable sustained stress (Eq. 11.28)' }, { id: 's0', label: 'Short-term strength σ0', q: 'stress', def: 50 * MPa, note: 'e.g. Weibull σ0 from a strength test' },
+    { id: 't0', label: 'Duration of that test', q: 'sec', def: 10 }, { id: 'tf', label: 'Required lifetime', q: 'life', def: 10 * YR }, { id: 'FS', label: 'Safety factor', q: 'none', def: 2 },
+    { id: 'm', label: 'Weibull modulus m', q: 'none', def: 0, note: '0 = no area scaling' }, { id: 'A0', label: 'Test area', q: 'area', def: 113e-6, show: v => v.m > 0 }, { id: 'A', label: 'Stressed area of the part', q: 'area', def: 1000e-6, show: v => v.m > 0 },
+    { h: 'Life at a service stress (Eq. 11.27)' }, { id: 'sA', label: 'Service stress σA', q: 'stress', def: 10 * MPa },
+    { h: 'Proof test (Eq. 11.32)' }, { id: 'rp', label: 'Proof ratio σp/σA', q: 'none', def: 2 }, { mat: 'kc', src: 'kic', label: 'K_IC (Table 11.2)', map: { KIC: 'K' }, fc: { K: 1e6 } },
+    { id: 'KIC', label: 'Fracture toughness K_IC', q: 'kic', def: 0.85e6 }, { id: 'Y', label: 'Flaw factor Y (K = Y·σ·√a)', q: 'none', def: 1.985, note: '1.12·√π for a surface flaw' },
+    { id: 'v0', label: 'Crack velocity at K_IC', q: 'vel', def: 1, note: 'v = v0·(K/K_IC)^n; measure for your glass' }, { id: 'tLife', label: 'Life the proof test must guarantee', q: 'life', def: 10 * YR }],
+  example: { label: 'Table 11.6 with Eq. 11.25 (BK7)', vals: { n: OMC.nFromCTE(7.1e-6) }, book: [['n for BK7 in Table 11.6', 20, 'none']] },
+  compute: v => OMC.fatigue(v),
+  hero: r => ['Allowable sustained stress', r.sAllow, 'stress'],
+  results: (r, v) => [['Lifetime at the service stress', r.tAtS, 'life', '', r.tAtS < v.tf ? 'bad' : 'good'], ['Proof stress σp', r.sp, 'stress'], ['Largest flaw that survives the proof test', r.aProof, 'slen'],
+    ['Guaranteed life after the proof test', r.tProof, 'life', '', r.tProof < v.tLife ? 'bad' : 'good'], ['Proof ratio needed for the required life', r.rpReq, 'none'], ...(v.m > 0 ? [['Area factor (A/A0)^(−1/m)', r.area, 'none']] : [])],
+  flags: (r, v) => [v.sA > r.sAllow ? ['The service stress exceeds the allowable sustained stress for the required life.', false] : ['The service stress is within the allowable sustained stress.', true],
+    ...(v.n < 15 ? [['Low n: strength falls quickly with load duration (MgF₂ has n ≈ 10).', false]] : [])],
+  draw(W, H, v, r) {
+    const pts = range(1, 100 * YR, 80, true).map(t => [t / YR, toDisp(OMC.fatigue({ ...v, tf: t }).sAllow, 'stress')]);
+    return curve(W, H, pts, { logx: true, logy: true, xl: 'lifetime (years)', yl: `allowable stress (${U('stress')[0]})`, limit: ['service stress', toDisp(v.sA, 'stress')], mark: [v.tf / YR, toDisp(r.sAllow, 'stress'), 'required life'] });
+  },
+  method: ['n ≈ 38 − 2.6·α, α in ppm/K (Eq. 11.25); Table 11.6 lists measured values', 'σA = (σ0/FS)·(tf/t0)^(−1/n)·(A/A0)^(−1/m) (Eq. 11.28, without the probability term)', 'tf2 = tf1·(σ1/σ2)^n (Eq. 11.27)', 'After a proof test at σp: tf = 2·K_IC²/(v0·Y²·σA²·(n − 2))·(σp/σA)^(n−2) (Eq. 11.32 with v0 = A·K_IC^n)'],
+  notes: ['The proof-test life depends on v0, which varies over decades with humidity and glass: treat it as an order-of-magnitude figure unless v0 is measured.', 'Eq. 11.32 as printed carries K_IC^(2−n) because the book writes v = A·K_I^n; written with v0 the same result has K_IC².', 'Run proof tests fast and dry (inert gas) so the test itself does not grow flaws, then protect the surface afterwards.'] },
+
+{ id: 'bondstress', group: 'Interface stress', title: 'Cemented or bonded joint stress', ref: 'Vol. 1 Eqs. 4.32, 11.89–11.96, Design Examples 11.13–11.14',
+  intro: 'Shear stress in a cement or adhesive layer joining two parts of different CTE when the temperature changes (Chen and Nelson).',
+  inputs: [{ mat: 'g1', label: 'Part 1', cats: GLASS.concat(METAL), map: { E1: 'E', nu1: 'nu', a1: 'a' } }, { mat: 'g2', label: 'Part 2', cats: GLASS.concat(METAL), map: { E2: 'E', nu2: 'nu', a2: 'a' } },
+    { mat: 'ad', src: 'adh', label: 'Adhesive', map: { Ee: 'E', nue: 'nu' } },
+    { h: 'Part 1' }, { id: 'a1', label: 'CTE', q: 'cte', def: 8.82 * ppm }, { id: 'E1', label: 'Young\'s modulus', q: 'mod', def: 113.8 * GPa }, { id: 'nu1', label: 'Poisson ratio', q: 'none', def: 0.31 }, { id: 't1', label: 'Thickness', q: 'len', def: 0.866 * IN },
+    { h: 'Part 2' }, { id: 'a2', label: 'CTE', q: 'cte', def: 0.576 * ppm }, { id: 'E2', label: 'Young\'s modulus', q: 'mod', def: 73.08 * GPa }, { id: 'nu2', label: 'Poisson ratio', q: 'none', def: 0.17 }, { id: 't2', label: 'Thickness', q: 'len', def: 1.378 * IN },
+    { h: 'Bond' }, { id: 'Ee', label: 'Adhesive modulus', q: 'mod', def: 0.6895 * GPa }, { id: 'nue', label: 'Adhesive Poisson ratio', q: 'none', def: 0.43 }, { id: 'te', label: 'Adhesive thickness', q: 'len', def: 0.004 * IN },
+    { id: 'R', label: 'Bond radius', q: 'len', def: 0.9745 * IN, note: 'circle circumscribing the bond' }, { id: 'dT', label: 'Temperature change from cure', q: 'dtemp', def: -50 },
+    { id: 'allow', label: 'Allowable stress', q: 'stress', def: 6.9 * MPa }],
+  example: { label: 'Design Example 11.13', vals: { a1: 13.30 * ppm, a2: 4.896 * ppm, E1: 1.175e7 * PSI, E2: 9.86e6 * PSI, nu1: 0.274, nu2: 0.293, t1: 0.866 * IN, t2: 1.1 * IN, Ee: 1.6e5 * PSI, nue: 0.43, te: 0.001 * IN, R: 1.575 * IN, dT: -82.22 },
+    book: [['joint shear stress', 58.5 * MPa, 'stress']] },
+  compute: v => OMC.bondStress(v),
+  hero: r => ['Shear stress in the joint', r.Ss, 'stress'],
+  results: (r, v) => [['Adhesive shear modulus (Eq. 4.32)', r.Se, 'stress'], ['β (Eq. 11.90)', r.beta * 1e-3, 'none', '1/mm'], ['x = β·R', r.x, 'none'], ['I0(x)', r.I0, 'none'], ['I1(x)', r.I1, 'none'],
+    ['Differential strain |Δα·ΔT|', r.strain * 1e6, 'none', 'µε'], ['Safety factor on the allowable', v.allow / r.Ss, 'none', '', r.Ss > v.allow ? 'bad' : 'good']],
+  flags: (r, v) => [r.Ss > v.allow ? ['Joint stress exceeds the allowable: use a softer or thicker adhesive, smaller bond pads, or closer CTEs.', false] : ['Joint stress is within the allowable.', true],
+    ...(v.Ee > 2e9 ? [['A stiff adhesive breaks the method\'s assumption that the bond is much softer than the parts.', false]] : [])],
+  draw(W, H, v, r) {
+    const pts = range(v.R / 20, v.R * 3, 70).map(R => [toDisp(R, 'len'), toDisp(OMC.bondStress({ ...v, R }).Ss, 'stress')]);
+    return curve(W, H, pts, { xl: `bond radius (${U('len')[0]})`, yl: `joint shear stress (${U('stress')[0]})`, limit: ['allowable', toDisp(v.allow, 'stress')], mark: [toDisp(v.R, 'len'), toDisp(r.Ss, 'stress'), 'this bond'] });
+  },
+  method: ['Se = Ee/(2(1 + νe)) (Eq. 4.32)', 'β = √[(Se/te)·((1 − ν1²)/(E1·t1) + (1 − ν2²)/(E2·t2))] (Eq. 11.90); x = β·R (Eq. 11.91)', 'Ci = −[2/(1 + νi)]·[(1 − νi)·I1(x)/x − I0(x)] (Eqs. 11.92–11.93)', 'Ss = 2(α1 − α2)·ΔT·Se·I1(x)/(te·β·(C1 + C2)) (Eq. 11.89), modified Bessel functions from their exact series'],
+  notes: ['Design Example 11.13 gives 58.5 MPa (8479 psi); this calculator gives 56.0 MPa because Table 11.16 prints two wrong I0 coefficients (d0, f0) and the example adds C1 as 33.672 instead of 33.769.', 'Design Example 11.14(a): the book\'s β (1.018/in; the equation gives 1.065) and C2 (1.310; 1.350) are slips that nearly cancel (book 10.4 MPa, here 10.0 MPa). In part (b) the I1 series lacks its factor x, so the book\'s 3.78 MPa should be about 1.5 MPa.', 'The method agrees with FEA to about 20 % (Sec. 11.8). Small bond pads cut the stress sharply, as the figure shows.'] },
+
 { id: 'window', group: 'Windows and prisms', title: 'Window under pressure', ref: 'Vol. 1 Sec. 6.5, Eqs. 6.2, 6.7, 6.9–6.11',
   intro: 'Survival thickness of a circular plane-parallel window, and the stress, bowing and wavefront error at the thickness you choose.',
   inputs: [{ mat: 'mat', label: 'Window material', cats: ['IR & crystal optics', 'Optical glass (Schott)', 'Mirror substrate'], map: { E: 'E', nu: 'nu', n: 'nd', SF: 'S', rho: 'rho' } },
@@ -495,6 +610,33 @@ const CALCS = [
   },
   method: ['t = 0.5·AW·√(K·fS·ΔP/SF), K = 0.75 clamped, 1.25 unclamped (Eq. 6.2)', 'Deflection: 3W(m² − 1)a²/(16πEm²t³) clamped (Eq. 6.11), 3W(m − 1)(5m + 1)a²/(16πEm²t³) simply supported; m = 1/ν, W = ΔP·πa²', 'OPD = 0.00889(n − 1)ΔP²AW⁶/(E²t⁵) (Eq. 6.7)', 'ΔP = ρ·aG·t (Eq. 6.9); ΔP = 0.7·P∞·M² (Eq. 6.10)'],
   notes: ['Design Example 6.4 does not reproduce from Eq. 6.7 as printed (the book shows 0.0399 mm; the equation gives about 100× less). Treat the OPD as an estimate until checked against the original Sparks & Cottis paper.', 'Fracture strengths of IR materials vary widely with finish and test method (Table 6.1 footnote).'] },
+
+{ id: 'dome', group: 'Windows and prisms', title: 'Dome under air load and launch', ref: 'Vol. 1 Eqs. 6.3–6.6, Design Examples 6.2–6.3',
+  intro: 'Survival thickness of a thin spherical dome loaded by the stagnation pressure of supersonic flight, and the pressure from a gun or mortar launch.',
+  inputs: [{ mat: 'mat', label: 'Dome material', cats: ['IR & crystal optics', 'Optical glass (Schott)', 'Mirror substrate'], map: { SF: 'S', rho: 'rho' } },
+    { h: 'Load' }, { id: 'src', label: 'Pressure from', type: 'select', def: 'mach', opts: [['mach', 'Air flow (Eqs. 6.4–6.5)'], ['accel', 'Launch acceleration (Eq. 6.6)'], ['p', 'Pressure difference']] },
+    { id: 'M', label: 'Mach number', q: 'none', def: 4, show: v => v.src === 'mach' }, { id: 'Pinf', label: 'Ambient pressure P∞', q: 'stress', def: 0.07 * MPa, show: v => v.src === 'mach', note: '0.070 MPa at 3 km' },
+    { id: 'eta', label: 'Heat capacity ratio η', q: 'none', def: 1.4, show: v => v.src === 'mach' }, { id: 'aG', label: 'Acceleration', q: 'g', def: 15000, show: v => v.src === 'accel' },
+    { id: 'dP', label: 'Pressure difference', q: 'stress', def: 1 * MPa, show: v => v.src === 'p' },
+    { h: 'Dome' }, { id: 'R', label: 'Radius of curvature R', q: 'len', def: 50 * mm }, { id: 'th', label: 'Half angle θ at the edge', q: 'ang', def: 30 * D2R }, { id: 't', label: 'Chosen thickness', q: 'len', def: 6 * mm },
+    { h: 'Material' }, { id: 'SF', label: 'Fracture strength', q: 'stress', def: 100 * MPa }, { id: 'fs', label: 'Safety factor', q: 'none', def: 4 }, { id: 'rho', label: 'Density', q: 'dens', def: 4090 }],
+  example: { label: 'Design Example 6.2', vals: { src: 'mach', M: 4, Pinf: 0.07 * MPa, eta: 1.4, R: 50 * mm, th: 30 * D2R, SF: 100 * MPa, fs: 4, t: 5.475 * mm },
+    book: [['P_ST/P∞', 21.068, 'none'], ['thickness', 5.475 * mm, 'len'], ['stress', 25.007 * MPa, 'stress']] },
+  compute: v => OMC.dome(v),
+  hero: (r, v) => v.src === 'accel' ? ['Pressure on the dome', r.dP, 'stress'] : ['Minimum thickness to survive', r.tReq, 'len'],
+  results: (r, v) => [...(r.ratio ? [['Stagnation ratio P_ST/P∞ (Eq. 6.5)', r.ratio, 'none'], ['Stagnation pressure', r.Pst, 'stress']] : []), ['Pressure difference', r.dP, 'stress'],
+    ['Allowable stress SF/fs', r.sAllow, 'stress'], ['Stress at the chosen thickness (Eq. 6.3)', r.s, 'stress'], ['Safety factor at the chosen thickness', r.sf, 'none', '', r.sf < v.fs ? 'bad' : 'good'], ['Base diameter 2R·sin θ', r.DG, 'len']],
+  flags: (r, v) => [r.s > r.sAllow ? ['The chosen thickness is over-stressed for this safety factor.', false] : ['The chosen thickness survives with the safety factor.', true],
+    ...(r.tReq === Infinity ? [['No thickness up to the dome radius keeps the stress under the allowable.', false]] : []),
+    ...(v.t > v.R / 5 ? [['Thickness over R/5: the thin-shell equation loses accuracy.', false]] : [])],
+  draw(W, H, v, r) {
+    const P = v.src === 'accel' ? null : r.dP;
+    if (P == null) { const pts = range(v.t / 4, v.t * 3, 50).map(t => [toDisp(t, 'len'), toDisp(OMC.dome({ ...v, t }).dP, 'stress')]); return curve(W, H, pts, { xl: `dome thickness (${U('len')[0]})`, yl: `launch pressure (${U('stress')[0]})`, mark: [toDisp(v.t, 'len'), toDisp(r.dP, 'stress'), 'chosen'] }); }
+    const tmax = Math.max(v.t, r.tReq || v.t) * 2.5, pts = range(tmax / 30, tmax, 70).map(t => [toDisp(t, 'len'), toDisp(OMC.domeStress(v.R, P, t, v.th), 'stress')]);
+    return curve(W, H, pts, { xl: `dome thickness (${U('len')[0]})`, yl: `tensile stress (${U('stress')[0]})`, limit: ['allowable', toDisp(r.sAllow, 'stress')], mark: [toDisp(v.t, 'len'), toDisp(r.s, 'stress'), 'chosen'] });
+  },
+  method: ['σ = (R·ΔP/(2t))·[cos θ·(1.6 + 2.44·sin θ·√(R/t)) − 1] (Eq. 6.3), unclamped edge', 'ΔP = P_ST − P∞ (Eq. 6.4); P_ST/P∞ = [((η+1)/2)·M²]^(η/(η−1))·[2ηM²/(η+1) − (η−1)/(η+1)]^(−1/(η−1)) (Eq. 6.5)', 'Launch: P = ρ·t·aG·g (Eq. 6.6)', 'Thickness solved for σ = SF/fs by bisection'],
+  notes: ['Design Example 6.2 uses P_ST (1.475 MPa) where Eq. 6.4 gives ΔP = 1.405 MPa, and subtracts cos θ (0.866) instead of 1 in Eq. 6.3. With both slips it gives 5.475 mm; the equations as printed give 5.16 mm for the same 25 MPa.', 'Aerodynamic heating and rain or sand erosion usually matter as much as the pressure on a fast dome.'] },
 
 { id: 'prism', group: 'Windows and prisms', title: 'Prism sizer', ref: 'Vol. 1 Sec. 7.3, 7.5; Eqs. 7.14–7.29, 7.48–7.52, 7.87–7.94',
   intro: 'Dimensions, glass path, volume and mass of common prisms for a given aperture.',
@@ -561,6 +703,27 @@ const CALCS = [
     return `<path d="M${P.map(p => p.join(',')).join('L')}Z" fill="var(--glass)" stroke="var(--text)" stroke-width="2"/><line x1="20" x2="${W - 20}" y1="${cy}" y2="${cy}" stroke="var(--text-3)" stroke-dasharray="6 5"/><path d="M20,${inY}L${x0},${inY}L${ex},${ey}L${W - 20},${ey}" fill="none" stroke="var(--accent)" stroke-width="2.5"/><text x="${W - 24}" y="${ey + 20}" text-anchor="end">shifted ${esc(fq(r.lateral, 'len', 3))}</text>`;
   },
   method: ['Axial: ΔA = t(n − 1)/n (Eq. 7.3)', 'Lateral: ΔL = t·sin I·[1 − cos I/√(n² − sin² I)] (Eq. 7.4)'], notes: [] },
+
+{ id: 'wedge', group: 'Windows and prisms', title: 'Wedge, Risley pair and reflectance', ref: 'Vol. 1 Eqs. 7.142–7.143, 9.15–9.18, Design Example 9.3',
+  intro: 'Beam deviation and dispersion of a thin wedge, the deviation of a counter-rotated Risley pair, and the surface reflectance with and without a single-layer coating.',
+  inputs: [{ mat: 'gl', label: 'Glass', cats: ['Optical glass (Schott)', 'IR & crystal optics'], map: { n: 'nd', V: 'vd' } },
+    { id: 'n', label: 'Refractive index', q: 'none', def: 1.517 }, { id: 'V', label: 'Abbe number V', q: 'none', def: 64.2, note: '0 = ignore dispersion' },
+    { h: 'Wedge' }, { id: 'th', label: 'Wedge angle θ', q: 'ang', def: 1 * D2R }, { id: 'beta', label: 'Risley rotation β from maximum', q: 'ang', def: 30 * D2R },
+    { h: 'Surfaces' }, { id: 'I', label: 'Angle of incidence', q: 'ang', def: 0 }, { id: 'nf', label: 'Coating film index', q: 'none', def: 1.38, note: '0 = uncoated; MgF₂ 1.38' }],
+  example: { label: 'Design Example 9.3', vals: { n: 1.517, nf: 1.38, I: 0 }, book: [['ideal film index', 1.232, 'none'], ['uncoated reflectance', 0.042, 'pct'], ['coated (see notes)', 0.017, 'pct']] },
+  compute: v => OMC.wedge(v),
+  hero: r => ['Deviation of the wedge', r.dev, 'ang'],
+  results: (r, v) => [['Deviation, exact at normal incidence', r.exact, 'ang'], ['Dispersion nF − nC', r.dn, 'none'], ['Chromatic spread of the deviation (Eq. 7.143)', r.disp / D2R * 3600, 'none', 'arcsec'],
+    ['Risley pair deviation 2δ·cos β', r.risley, 'ang'], ['Reflectance per uncoated surface, normal (Eq. 9.15)', r.R0, 'pct'], ['Reflectance per uncoated surface at the incidence (Eq. 9.16)', r.R1, 'pct'],
+    ...(r.co ? [['Ideal single-layer index √n (Eq. 9.17)', r.co.ideal, 'none'], ['Coated reflectance per surface (Eq. 9.18)', r.co.R, 'pct']] : []),
+    ['Transmission, two surfaces (no absorption)', r.T2, 'pct'], ['Ghost after two internal reflections', r.ghost, 'pct'], ['Ghost angle from the main beam ≈ 2nθ', r.ghostAng, 'ang']],
+  flags: (r, v) => [...(v.th > 10 * D2R ? [['Wedge over 10°: use the exact deviation, the thin-wedge formula is off.', false]] : []), ...(r.co && Math.abs(v.nf - r.co.ideal) > 0.1 ? [['Film index far from √n: a single layer leaves much of the reflection.', false]] : [])],
+  draw(W, H, v, r) {
+    const pts = range(0, 89, 89).map(a => [a, OMC.fresnelOblique(v.n, a * D2R).R * 100]);
+    return curve(W, H, pts, { xl: 'angle of incidence (°)', yl: 'uncoated reflectance (%)', mark: [v.I / D2R, r.R1 * 100, 'this angle'], limit: r.co ? ['coated, normal', r.co.R * 100] : null });
+  },
+  method: ['δ = (n − 1)·θ (Eq. 7.142); exact at normal incidence δ = asin(n·sin θ) − θ', 'dδ = (nF − nC)·θ = θ·(n − 1)/V (Eq. 7.143)', 'Risley: δsys = 2δ·cos β', 'R = ((n − 1)/(n + 1))² (Eq. 9.15); oblique R = ½[sin²(I−I′)/sin²(I+I′) + tan²(I−I′)/tan²(I+I′)] (Eq. 9.16)', 'Single layer: n2 = √(n1·n3) (Eq. 9.17), R = (√R12 − √R23)² (Eq. 9.18)'],
+  notes: ['Design Example 9.3(b) gives 0.017 for MgF₂ on N-BK7 by putting 1.380 against air in Eq. 9.15 (the reflection of the film alone); Eq. 9.18 gives 0.0126.', 'The ghost lines are standard thin-wedge optics, not from the book: two internal reflections give a beam of about R² intensity, deviated by about 2nθ from the main one.'] },
 
 { id: 'bond', group: 'Windows and prisms', title: 'Adhesive bond size', ref: 'Vol. 1 Sec. 8.4.1, Eq. 8.8',
   intro: 'Minimum bond area to hold a bonded prism or mirror under acceleration, split into spots, plus the acceleration a given bond can take.',
@@ -662,6 +825,26 @@ const CALCS = [
   method: ['W = D + 2L·tan α (Eq. 9.6)', 'E = W·cos α / [2 sin(θ − α)], F = W·cos α / [2 sin(θ + α)] (Eqs. 9.7–9.8)', 'A = E + F, G = A/2 − F (Eqs. 9.9–9.10); B = A·W / √(A² − 4G²) (Eq. 9.11)'],
   notes: ['With α = 0 the print is W/sin θ long and W wide, centred on the axis.'] },
 
+{ id: 'periscope', group: 'Mirrors', title: 'Two-mirror periscope', ref: 'Vol. 1 Eqs. 9.1–9.5, Design Example 9.1',
+  intro: 'Mirror tilts for a periscope that raises a horizontal beam by Δy, shifts it sideways by Δx, and sends it out at a final deviation δ.',
+  inputs: [{ id: 'dy', label: 'Vertical separation Δy', q: 'len', def: 24 * IN }, { id: 'dx', label: 'Horizontal offset Δx', q: 'len', def: -2 * IN, note: '+ along the input direction' }, { id: 'delta', label: 'Final deviation δ', q: 'ang', def: 30 * D2R }],
+  example: { label: 'Design Example 9.1', vals: { dy: 24 * IN, dx: -2 * IN, delta: 30 * D2R }, book: [['σ', -4.764 * D2R, 'ang'], ['θ1', 42.618 * D2R, 'ang'], ['θ2', -27.618 * D2R, 'ang'], ['δ1', 94.764 * D2R, 'ang']] },
+  compute: v => OMC.periscope(v),
+  hero: r => ['Mirror 1 tilt θ1', r.th1, 'ang'],
+  results: r => [['Tilt of the vertical leg σ (Eq. 9.1)', r.sigma, 'ang'], ['Mirror 2 tilt θ2 (Eq. 9.3)', r.th2, 'ang'], ['Deviation at mirror 1 δ1 (Eq. 9.4)', r.d1, 'ang'], ['Deviation at mirror 2 δ2 (Eq. 9.5)', r.d2, 'ang'], ['Path between the mirrors', r.path, 'len']],
+  flags: () => [],
+  draw(W, H, v, r) {
+    const P1 = [0, 0], P2 = [v.dx, v.dy], dOut = v.delta, L = Math.hypot(v.dx, v.dy), arm = L * 0.45;
+    const pts = [[-arm, 0], P1, P2, [P2[0] + arm * Math.cos(dOut), P2[1] + arm * Math.sin(dOut)]];
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), k = Math.min((W - 80) / (Math.max(...xs) - Math.min(...xs) || 1), (H - 60) / (Math.max(...ys) - Math.min(...ys) || 1));
+    const ox = (W - (Math.max(...xs) + Math.min(...xs)) * k) / 2, oy = (H + (Math.max(...ys) + Math.min(...ys)) * k) / 2, X = x => ox + x * k, Y = y => oy - y * k;
+    const mir = (p, a1, a2) => { const nrm = (a1 + a2) / 2 + Math.PI / 2, m = 28; return `<line x1="${X(p[0]) - m * Math.cos(nrm)}" y1="${Y(p[1]) + m * Math.sin(nrm)}" x2="${X(p[0]) + m * Math.cos(nrm)}" y2="${Y(p[1]) - m * Math.sin(nrm)}" stroke="var(--text)" stroke-width="5"/>`; };
+    const up = Math.atan2(v.dy, v.dx);
+    return ARROW('pa') + mir(P1, Math.PI, up) + mir(P2, up + Math.PI, dOut) + `<path d="${path(pts, X, Y)}" fill="none" stroke="var(--accent)" stroke-width="2.5" marker-end="url(#pa)"/><text x="${X(P1[0]) + 14}" y="${Y(P1[1]) + 22}">mirror 1</text><text x="${X(P2[0]) + 14}" y="${Y(P2[1]) - 16}">mirror 2</text>`;
+  },
+  method: ['σ = atan(Δx/Δy) (Eq. 9.1)', 'θ1 = (σ + 90°)/2 (Eq. 9.2); θ2 = (δ − σ − 90°)/2 (Eq. 9.3)', 'δ1 = 180° − 2θ1 (Eq. 9.4); δ2 = δ + σ − 90° (Eq. 9.5)'],
+  notes: ['Design Example 9.1 prints δ2 = 64.764°; Eq. 9.5 gives −64.764°, which with δ1 = 94.764° sums to the required 30°.', 'Angles follow the book\'s sign convention; the figure draws the beam in the plane of the two mirrors.'] },
+
 { id: 'budget', group: 'Large mirrors', title: 'Error budget', ref: 'Vol. 2 Eqs. 1.1a–1.2, Tables 1.1–1.2, Design Example 1.1',
   intro: 'Combine independent errors by root-sum-square, and convert between rms and peak-to-valley for the expected error shape.',
   inputs: [{ id: 'C', label: 'Error shape for p–v / rms', type: 'select', def: 'rule', opts: [['rule', 'Rule of thumb (4)'], ['defocus', 'Defocus (3.5)'], ['sa3', 'Third-order spherical (13.4)'], ['sa5', 'Fifth-order spherical (57.1)'], ['coma', 'Coma (8.6)'], ['astig', 'Astigmatism (5.0)'], ['random', 'Smooth random (≈ 5)']] },
@@ -749,6 +932,51 @@ const CALCS = [
     'Six points: r2/r1 from 0.681 to 0.698 as the hole grows to x = 0.5; δ = (C_S/12)·(ρg(1 − ν²)/E)·(V0/I0)·r1⁴ (Eq. 4.6)', 'Any radius: C_S polynomial of Table 4.3 (Eq. 4.7)'],
   notes: ['The central hole changes the three-point sag by only about 3 %, so Eq. 4.9 ignores it.', 'Design Example 4.2 (ring, 0.358 m and 22.1 nm) is reproduced by the tests.'] },
 
+{ id: 'hsupport', group: 'Large mirrors', title: 'Horizontal-axis edge support', ref: 'Vol. 2 Sec. 3.2, Eqs. 3.1–3.3, Tables 3.1–3.2',
+  intro: 'Gravity distortion of a mirror standing on its edge in a V-mount, strap or radial push–pull support (Schwesinger), and the largest diameter for a given error.',
+  inputs: [{ mat: 'ms', label: 'Mirror material', cats: GLASS, map: { E: 'E', rho: 'rho' } },
+    { id: 'type', label: 'Support', type: 'select', def: 'v45', opts: [['v45', '±45° V-mount'], ['v30', '±30° V-mount'], ['one', 'One point at the bottom'], ['strap', 'Strap (sling)'], ['push', 'Radial push–pull (ideal)']] },
+    { id: 'src', label: 'C_K from', type: 'select', def: 'sch', opts: [['sch', 'Schwesinger, Table 3.1 (where given)'], ['vuk', 'Vukobratovich fit, Eq. 3.3']] },
+    { h: 'Mirror' }, { id: 'D', label: 'Diameter D', q: 'len', def: 1000 * mm }, { id: 't', label: 'Edge thickness t', q: 'len', def: 125 * mm }, { id: 'R', label: 'Surface radius', q: 'len', def: 5000 * mm, note: '0 = flat' },
+    { h: 'Material and limit' }, { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 63 * GPa }, { id: 'rho', label: 'Density', q: 'dens', def: 2230 }, { id: 'lam', label: 'Wavelength', q: 'slen', def: 0.55e-6 },
+    { id: 'limit', label: 'Limit on δrms', q: 'waves', def: 0.071, note: '0.071 = Maréchal' }],
+  example: { label: 'Sec. 3.2 Pyrex flat in a ±45° V-mount', vals: { type: 'v45', src: 'sch', D: 56.7 * IN, t: 56.7 * IN / 8, R: 0, E: 63 * GPa, rho: 2230, lam: 0.55e-6, limit: 0.071 }, book: [['largest diameter', 56.7 * IN, 'len'], ['δrms', 0.071, 'waves']] },
+  compute: v => OMC.hSupport(v),
+  hero: r => ['Surface error δrms (Eq. 3.1)', r.delta, 'waves'],
+  results: (r, v) => [['K = D²/(8·t·R) (Eq. 3.2)', r.K, 'none'], ['C_K used', r.CK, 'none', r.usedS ? 'Table 3.1' : 'Eq. 3.3'], ['C_K Schwesinger (Table 3.1)', r.cS, 'none'], ['C_K Vukobratovich (Eq. 3.3)', r.cV, 'none'],
+    ['Reflected wavefront 2δrms', r.wf, 'waves'], ['Largest diameter for the limit (same K)', r.Dmax, 'len', '', r.Dmax < v.D ? 'bad' : 'good'], ['Surface δrms in length', r.delta * v.lam, 'slen']],
+  flags: (r, v) => [r.delta > v.limit ? ['Gravity distortion exceeds the limit: use a strap or push–pull support, a stiffer material, or a smaller mirror.', false] : ['Within the limit.', true],
+    ...(r.K > 0.3 ? [['K over 0.3 lies outside Schwesinger\'s tables; the fit is extrapolated.', false]] : []), ...(Math.abs(v.D / v.t - 8) > 1 ? [['Schwesinger computed for D/t = 8; Eq. 3.1 has no thickness term, so treat other ratios as estimates.', false]] : [])],
+  draw(W, H, v, r) {
+    const pts = range(v.D / 10, Math.max(v.D, r.Dmax || v.D) * 1.6, 60).map(D => [toDisp(D, 'len'), OMC.hSupport({ ...v, D, t: D * v.t / v.D, R: v.R ? v.R * D / v.D : 0 }).delta]);
+    return curve(W, H, pts, { xl: `diameter at the same D/t and f-number (${U('len')[0]})`, yl: 'δrms (waves)', limit: ['limit', v.limit], mark: [toDisp(v.D, 'len'), r.delta, 'this mirror'] });
+  },
+  method: ['δrms = C_K·ρ·g·D²/(E·λ) in waves (Eq. 3.1)', 'K = D²/(8·t·R) (Eq. 3.2); with D = 8t, K = 0.5/(f-number)', 'C_K from Table 3.1 (interpolated in K) or C_K = a0 + a1·K + a2·K² (Eq. 3.3, Table 3.2)'],
+  notes: ['The text says δrms is a wavefront error and the reflected wavefront is 2δrms; the Pyrex limits it quotes (56.7 in flat, 34.6 in at K = 0.3) match δrms = 0.071 wave from Eq. 3.1 at λ ≈ 0.55 µm, which this calculator reproduces.', 'In Table 3.2 the strap (0.0340) and ±30° (0.6348) values in the K = 0.2 column do not follow from their own constants (0.0233 and 0.281); the calculator uses the constants.'] },
+
+{ id: 'hindle', group: 'Large mirrors', title: 'Hindle nine-point support', ref: 'Vol. 2 Sec. 4.5.1–4.5.2, Eqs. 4.12–4.15',
+  intro: 'Radii, plate geometry and loads of a nine-point Hindle whiffletree that floats a vertical-axis mirror on three pivoted triangular plates.',
+  inputs: [{ mat: 'mh', label: 'Mirror material', cats: GLASS, map: { rho: 'rho' } },
+    { id: 'D', label: 'Mirror diameter D', q: 'len', def: 1000 * mm }, { id: 'h', label: 'Thickness', q: 'len', def: 125 * mm }, { id: 'rho', label: 'Density', q: 'dens', def: 2530 }],
+  example: { label: 'Eqs. 4.12–4.15 for D = 1 m', vals: { D: 1 }, book: [['R_E', 0.289, 'len'], ['R_I', 0.144, 'len'], ['R_O', 0.408, 'len'], ['R_S', 0.304, 'len']] },
+  compute: v => { const m = v.rho * Math.PI / 4 * v.D * v.D * v.h; return { ...OMC.hindle({ D: v.D, W: m * OMC.G0 }), m }; },
+  hero: r => ['Load on each of the nine points', r.Wpt, 'force'],
+  results: r => [['Mirror mass', r.m, 'mass'], ['Equilibrium radius R_E (Eq. 4.12)', r.RE, 'len'], ['Inner point radius R_I (Eq. 4.13)', r.RI, 'len'], ['Outer point radius R_O (Eq. 4.14)', r.RO, 'len'],
+    ['Plate pivot radius R_S (Eq. 4.15)', r.RS, 'len'], ['Outer points at ± about each plate axis', r.phi, 'ang'], ['Plate side, inner to outer point', r.sIn, 'len'], ['Plate side, outer to outer point', r.sOut, 'len'],
+    ['Load on each plate pivot', r.Wplate, 'force'], ['Best single three-point radius (0.645·R)', r.r3, 'len']],
+  flags: () => [['Each plate must be balanced and kept from turning in its plane (Hindle); add three hard points to define the mirror position.', true]],
+  draw(W, H, v, r) {
+    const cx = W / 2, cy = H / 2, k = (Math.min(W, H) / 2 - 16) / (v.D / 2), C = (rr, st) => `<circle cx="${cx}" cy="${cy}" r="${rr * k}" fill="none" stroke="var(--text)" ${st || ''}/>`;
+    let s = `<circle cx="${cx}" cy="${cy}" r="${v.D / 2 * k}" fill="var(--glass)" stroke="var(--text)" stroke-width="2"/>` + C(r.RE, 'stroke-dasharray="6 4"') + C(r.RS, 'stroke-dasharray="2 4"');
+    for (let j = 0; j < 3; j++) { const a = j * 2 * Math.PI / 3 - Math.PI / 2, pts = [[r.RI, a], [r.RO, a + r.phi], [r.RO, a - r.phi]].map(([rr, b]) => [cx + rr * k * Math.cos(b), cy + rr * k * Math.sin(b)]);
+      s += `<path d="M${pts.map(p => p.join(',')).join('L')}Z" fill="var(--accent)" fill-opacity="0.15" stroke="var(--accent)" stroke-width="2"/>`;
+      s += pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="5" fill="var(--accent)"/>`).join('');
+      s += `<circle cx="${cx + r.RS * k * Math.cos(a)}" cy="${cy + r.RS * k * Math.sin(a)}" r="4" fill="var(--surface)" stroke="var(--text)" stroke-width="2"/>`; }
+    return s + `<text x="${cx + r.RE * k * 0.72}" y="${cy + r.RE * k * 0.72 + 14}">R_E</text>`;
+  },
+  method: ['R_E = (√3/6)·D splits the face into a centre disk of one third and an annulus of two thirds of the weight (Eq. 4.12)', 'R_I = (√3/12)·D, R_O = (√6/6)·D (Eqs. 4.13–4.14); pivots at R_S = 0.304·D (Eq. 4.15)', 'Each plate pivots at the centroid of its three points, so the outer points sit at ±acos((3R_S − R_I)/(2R_O)) about the plate axis', 'Load per point = W/9; three-point optimum 0.645·R for a solid disk (Sec. 4.5.1)'],
+  notes: ['The angle of the outer points is not stated in the book; it follows from putting each pivot at the centroid of its plate, and matches Fig. 4.17a.', 'For deflection under this support use Number of support points with N = 9.'] },
+
 { id: 'lwmirror', group: 'Large mirrors', title: 'Lightweight mirror', ref: 'Vol. 2 Eqs. 2.6–2.26, 2.45–2.61, Tables 2.3, 2.7, Design Examples 2.2–2.3',
   intro: 'Weight, stiffness, self-weight sag on N points and polishing quilting of an open-back or sandwich mirror with a cellular core.',
   inputs: [{ id: 'type', label: 'Construction', type: 'select', def: 'open', opts: [['open', 'Open back'], ['sandwich', 'Sandwich (closed back)']] },
@@ -827,6 +1055,42 @@ const CALCS = [
   },
   method: ['T = C0 + C1x + C2y + C3z, C3 = ΔT_Z/h0 (Eqs. 1.35–1.38)', 'Spherical αC3r⁴/(8R²); focus (αr²/2)·(C3h0/R − C3 + C0/R) (Eq. 1.39)', 'δ ≈ r²·Δα_Z·ΔT/(2h0) (Eq. 1.47)', 'Diffusivity D = k/(ρc_p), τ = h0²/(π²·D) (Eqs. 1.48–1.49); T_i = T_S[1 − exp(−t/τ)] (Eq. 1.50)'],
   notes: ['Design Example 1.8 puts r in place of h0 in the focus term; with h0 its focus shift is −9.2 µm rather than −8.5 µm. Design Examples 1.8 and 1.9 are reproduced by the tests.', 'Radial gradients (C1, C2) add coma and tilt; they are not included.'] },
+
+{ id: 'balljoint', group: 'Large mirrors', title: 'Ball-and-socket breakaway moment', ref: 'Vol. 2 Sec. 5.3, Eq. 5.3, Design Example 5.1',
+  intro: 'Friction moment a ball-and-socket defining point puts into a mirror, and the largest ball that keeps it under the moment the mirror can accept.',
+  inputs: [{ id: 'MB', label: 'Allowable moment', q: 'torque', def: 75e-3 }, { id: 'F', label: 'Axial load on the joint', q: 'force', def: 2.6 * OMC.G0 },
+    { id: 'mu', label: 'Static friction μ', q: 'none', def: 1, note: 'often near 1 in practice' }, { id: 'th', label: 'Socket half angle θ', q: 'ang', def: 50 * D2R },
+    { id: 'phi', label: 'Angle between socket axis and vertical φ', q: 'ang', def: 90 * D2R }, { id: 'R', label: 'Chosen ball radius', q: 'len', def: 3 * mm }],
+  example: { label: 'Design Example 5.1', vals: { MB: 75e-3, F: 2.6 * 9.807, mu: 1, th: 50 * D2R, phi: 90 * D2R }, book: [['largest ball radius', 3.5 * mm, 'len']] },
+  compute: v => ({ Rmax: OMC.ballRadius(v), M: OMC.ballJoint(v).M }),
+  hero: r => ['Largest ball radius', r.Rmax, 'len'],
+  results: (r, v) => [['Moment with the chosen ball', r.M, 'torque', '', r.M > v.MB ? 'bad' : 'good'], ['Margin on the allowable', v.MB / r.M, 'none']],
+  flags: (r, v) => [r.M > v.MB ? ['The chosen ball is too big: its friction moment exceeds the allowable.', false] : ['The chosen ball keeps the moment under the allowable.', true]],
+  draw(W, H, v) {
+    const pts = range(0, 90, 60).map(a => [a, toDisp(OMC.ballJoint({ ...v, phi: a * D2R }).M, 'torque')]);
+    return curve(W, H, pts, { xl: 'angle φ between socket axis and vertical (°)', yl: `friction moment (${U('torque')[0]})`, limit: ['allowable', toDisp(v.MB, 'torque')], mark: [v.phi / D2R, toDisp(OMC.ballJoint(v).M, 'torque'), 'this case'] });
+  },
+  method: ['M_B(φ) = μ·F_A·R·cot θ·sin φ (Eq. 5.3)', 'R_max = M_B·tan θ/(μ·F_A·sin φ)'],
+  notes: ['Dust shields on commercial ball joints and rod ends add friction and hysteresis; Sec. 5.3 suggests removing them or using unshielded bearings.'] },
+
+{ id: 'handling', group: 'Large mirrors', title: 'Lifting stress', ref: 'Vol. 2 Sec. 5.8, Eqs. 5.12–5.13, Table 5.5, Design Examples 5.2–5.3',
+  intro: 'Bending stress in a large mirror lifted by a plug in its central hole or by a ring at its edge, against the handling stresses observatories allow.',
+  inputs: [{ mat: 'mh', label: 'Mirror material', cats: GLASS, map: { rho: 'rho' } },
+    { id: 'type', label: 'Lifted by', type: 'select', def: 'plug', opts: [['plug', 'Plug in the central hole (Eq. 5.12)'], ['edge', 'Ring at the edge (Eq. 5.13)']] },
+    { id: 'd', label: 'Mirror diameter d', q: 'len', def: 4000 * mm }, { id: 'd0', label: 'Central hole diameter d0', q: 'len', def: 1300 * mm }, { id: 'h', label: 'Thickness h', q: 'len', def: 570 * mm },
+    { id: 'rho', label: 'Density', q: 'dens', def: 2200 }, { id: 'allow', label: 'Allowable handling stress', q: 'stress', def: 1 * MPa, note: 'Table 5.5: 0.7 to 5 MPa' }],
+  example: { label: 'Design Example 5.3', vals: { type: 'plug', d: 8, d0: 1, h: 8 / 47, rho: 2530 }, book: [['lifting stress', 15.8 * MPa, 'stress']] },
+  compute: v => OMC.handling(v),
+  hero: r => ['Maximum bending stress', r.s, 'stress'],
+  results: (r, v) => [['Hole ratio d0/d', r.k, 'none'], ['Mirror mass', r.mass, 'mass'], ['Safety factor on the allowable', v.allow / r.s, 'none', '', r.s > v.allow ? 'bad' : 'good']],
+  flags: (r, v) => [r.s > v.allow ? ['Lifting stress exceeds the allowable: lift at the edge or with a distributed fixture.', false] : ['Within the allowable handling stress.', true],
+    ...(!r.inRange ? [['d0/d is outside the 0.1–0.8 fit range of the equation.', false]] : [])],
+  draw(W, H, v, r) {
+    const pts = range(0.1, 0.8, 50).map(k => [k, toDisp(OMC.handling({ ...v, d0: k * v.d }).s, 'stress')]);
+    return curve(W, H, pts, { xl: 'central hole ratio d0/d', yl: `lifting stress (${U('stress')[0]})`, limit: ['allowable', toDisp(v.allow, 'stress')], mark: [r.k, toDisp(r.s, 'stress'), 'this mirror'] });
+  },
+  method: ['Plug: σ = 2.58·exp(−3.35·d0/d)·ρg·d·(d/h), 0.1 ≤ d0/d ≤ 0.8 (Eq. 5.12)', 'Edge ring: σ = [0.647 − 0.467·(d0/d) − 0.201·(d0/d)²]·ρg·d·(d/h) (Eq. 5.13)', 'Both are empirical fits to plate theory for ν = 0.3'],
+  notes: ['Design Example 5.3 takes d = 8 m for the 8.2 m VLT mirror; with 8.2 m the stress is 16.6 MPa.', 'Design Example 5.2 (Mayall, 4 m fused silica) gives 526 kPa, which this calculator reproduces with its default inputs.'] },
 
 { id: 'strut', group: 'Flexures', title: 'Strut stiffness', ref: 'Vol. 1 Eqs. 10.1–10.5, Design Examples 10.2–10.4',
   intro: 'Axial and lateral stiffness of a plain rod, a stepped rod, or a rod with thin blade flexures at its ends.',
@@ -958,6 +1222,33 @@ const CALCS = [
   method: ['L/b = ½·√[(α_B − α_H)/(α_L − α_H)] (Eq. 7.18); α_H = 0 gives L/b = ½·√(α_B/α_L) (Eq. 7.19)', 'h/b = √[(L/b)² − ¼]'],
   notes: ['Design Example 7.3 prints h/b = 0.500, but √(0.772² − 0.25) = 0.588; this calculator gives 0.588.'] },
 
+{ id: 'serrurier', group: 'Structures and athermalization', title: 'Serrurier truss and Airy points', ref: 'Vol. 2 Sec. 7.6.1, Eqs. 7.32–7.34',
+  intro: 'Strut areas that make both ends of a Serrurier truss drop by the same amount so the optics stay parallel, and the Airy support points of a beam carrying end loads.',
+  inputs: [{ mat: 'ts', label: 'Strut material', cats: METAL, map: { E: 'E' } },
+    { h: 'Serrurier truss' }, { id: 'PA', label: 'Load at end A (primary)', q: 'force', def: 20000 }, { id: 'LA', label: 'Length to A', q: 'len', def: 2000 * mm },
+    { id: 'PB', label: 'Load at end B (secondary)', q: 'force', def: 5000 }, { id: 'LB', label: 'Length to B', q: 'len', def: 4000 * mm },
+    { id: 'b', label: 'Height of the centre box b', q: 'len', def: 1500 * mm }, { id: 'aA', label: 'Strut area on side A', q: 'area', def: 2000e-6 }, { id: 'aB', label: 'Strut area on side B', q: 'area', def: 1000e-6 },
+    { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 200 * GPa }, { id: 'el', label: 'Elevation angle', q: 'ang', def: 0, note: '0 = tube horizontal' },
+    { h: 'Airy points of a beam' }, { id: 'Lb', label: 'Beam length', q: 'len', def: 1000 * mm }, { id: 'WB', label: 'Beam weight', q: 'force', def: 100 }, { id: 'W0', label: 'Weight at each end', q: 'force', def: 0 }, { id: 'N', label: 'Number of supports (uniform beam)', q: 'none', def: 2 }],
+  example: { label: 'Eq. 7.33 with no end loads', vals: { Lb: 1, W0: 0, N: 2 }, book: [['supports from each end', 0.2113, 'len']] },
+  compute(v) { const r = OMC.serrurier(v); r.sAiry = OMC.airyEnd(v.Lb, v.W0, v.WB); r.LS = OMC.airyN(v.Lb, Math.max(2, Math.round(v.N))); return r; },
+  hero: r => ['Strut area on side B for equal drop', r.aBreq, 'area'],
+  results: r => [['Drop of end A (Eq. 7.34)', r.dA, 'slen'], ['Drop of end B with the chosen area', r.dB, 'slen'], ['Difference A − B', r.diff, 'slen', '', Math.abs(r.diff) > 0.05 * Math.max(r.dA, r.dB) ? 'bad' : 'good'],
+    ['Airy support distance from each end (Eq. 7.33)', r.sAiry, 'len'], ['Spacing of N supports, no end loads (Eq. 7.32)', r.LS, 'len']],
+  flags: r => [Math.abs(r.diff) > 0.05 * Math.max(r.dA, r.dB) ? ['The ends drop by different amounts: the optics tilt and decentre. Use the area shown in the hero.', false] : ['Both ends drop nearly equally: the optics stay parallel.', true],
+    ['A Serrurier truss is less stiff for its weight than a multi-bay truss once the length exceeds about 1.4 times the width.', true]],
+  draw(W, H, v, r) {
+    const tot = v.LA + v.LB, k = Math.min((W - 60) / tot, (H - 80) / (v.b * 1.6)), cx = 30 + v.LA * k, cy = H / 2, hb = v.b * k / 2, xa = cx - v.LA * k, xb = cx + v.LB * k;
+    const dmax = Math.max(r.dA, r.dB) || 1, ex = 30 / dmax, ya = cy + r.dA * ex, yb = cy + r.dB * ex;
+    let s = `<rect x="${cx - 18}" y="${cy - hb}" width="36" height="${2 * hb}" fill="var(--text-3)"/>`;
+    s += `<path d="M${cx},${cy - hb}L${xa},${cy}L${cx},${cy + hb}M${cx},${cy - hb}L${xb},${cy}L${cx},${cy + hb}" fill="none" stroke="var(--text)" stroke-width="2" opacity="0.5"/>`;
+    s += `<path d="M${cx},${cy - hb}L${xa},${ya}L${cx},${cy + hb}M${cx},${cy - hb}L${xb},${yb}L${cx},${cy + hb}" fill="none" stroke="var(--accent)" stroke-width="2.5"/>`;
+    s += `<line x1="${xa}" x2="${xb}" y1="${cy}" y2="${cy}" stroke="var(--text-3)" stroke-dasharray="8 4"/><text x="${xa}" y="${ya + 24}">A: ${esc(fq(r.dA, 'slen', 3))}</text><text x="${xb}" y="${yb + 24}" text-anchor="end">B: ${esc(fq(r.dB, 'slen', 3))}</text><text x="${W / 2}" y="${H - 8}" text-anchor="middle">drops exaggerated</text>`;
+    return s;
+  },
+  method: ['d = (P·b/(4·E·a))·[4L²/b² + 1]^(3/2) for each side (Eq. 7.34), times cos(elevation)', 'Equal drop: aB = aA·(PB/PA)·[(4LB²/b² + 1)/(4LA²/b² + 1)]^(3/2)', 'Airy points with end weights W0: s = (LB/2)·{1 − [1 − WB/(6(W0/2 + WB/4))]^(1/2)} (Eq. 7.33); s = 0.2113·L with no end load', 'N supports on a uniform beam: spacing L/√(N² − 1) (Eq. 7.32)'],
+  notes: ['Eq. 7.34 assumes the loads act at the truss apexes; mirror cells placed there need corrections (Sec. 7.6.1).', 'For least straightness error put two supports at 0.2232·L; for a moving point load, 0.1556·L minimizes deflection and 0.1189·L minimizes slope.'] },
+
 { id: 'spider', group: 'Structures and athermalization', title: 'Tangential spider vanes', ref: 'Vol. 2 Eqs. 7.36–7.37, Design Example 7.6',
   intro: 'Size the vanes of a tangential spider that holds a secondary mirror within a decentre tolerance under gravity, and its torsional stiffness.',
   inputs: [{ mat: 'mt', label: 'Vane material', cats: METAL, map: { E: 'E', rho: 'rho' } },
@@ -986,7 +1277,8 @@ let store = {};
 try { store = JSON.parse(localStorage.getItem('omc-v1') || '{}'); SYS = localStorage.getItem('omc-units') || 'SI'; } catch (e) { store = {}; }
 const save = () => { try { localStorage.setItem('omc-v1', JSON.stringify(store)); localStorage.setItem('omc-units', SYS); } catch (e) { } };
 const defaults = c => Object.fromEntries(c.inputs.filter(i => i.id).map(i => [i.id, i.def]));
-const vals = c => (store[c.id] = Object.assign(defaults(c), store[c.id] || {}));
+// One values object per calculator, kept in place so the form, examples and results all share it.
+const vals = c => { const s = store[c.id] || (store[c.id] = {}), d = defaults(c); for (const k in d) if (!(k in s)) s[k] = d[k]; return s; };
 let exampleOn = null;
 
 /* ---------- render ---------- */
@@ -1096,7 +1388,7 @@ function renderLib(c) {
 
 /* ---------- routing and units ---------- */
 function route() {
-  const [id, qs] = location.hash.slice(1).split('?'), c = CALCS.find(x => x.id === id) || CALCS[2];
+  const [id, qs] = location.hash.slice(1).split('?'), c = CALCS.find(x => x.id === id) || CALCS.find(x => x.id === 'lens-weight');
   if (qs && !c.lib) {
     // Shared link: #calc?u=US&key=value… (values in SI). Apply once, then drop them from the address.
     const p = new URLSearchParams(qs), v = vals(c);

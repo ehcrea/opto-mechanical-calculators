@@ -2,7 +2,7 @@
 
 **Live:** https://ehcrea.github.io/opto-mechanical-calculators/
 
-**Status:** v0.3: 37 calculators and a materials library, checked against the books' design examples. v0.3 adds the large-mirror and structures methods of Vol. 2: error budgets, mirror sag on its support, number of supports, optimum support radius, lightweight mirrors, mirror mass and CG, thermal distortion, lens barrels, thermal defocus and athermal mounts, athermal trusses and tangential spiders.
+**Status:** v0.4: 49 calculators and a materials library, checked against the books' design examples. v0.4 adds static fatigue and proof testing, stress in cemented and bonded joints, lens stack thermal dimensions, domes under air load and launch, wedges and reflectance, a two-mirror periscope, shock and settling, horizontal-axis edge supports, the Hindle nine-point support, ball-joint breakaway moment, lifting stress, and the Serrurier truss with Airy points. It also fixes a bug present since v0.1: typed inputs and loaded examples did not update the results.
 
 Browser-based design calculators for opto-mechanical engineering: lens mounting, interface stress, glass fracture, windows, prisms, mirrors and their supports, lightweight mirrors, flexures, lens barrels, athermal mounts, adhesive bonds and random vibration, with a built-in materials library. The equations follow P. R. Yoder Jr. and D. Vukobratovich, *Opto-Mechanical Systems Design*, 4th ed., Vols. 1 and 2 (CRC Press, 2015). Each calculator cites the equation numbers it uses; references without a volume are to Vol. 1.
 
@@ -14,6 +14,7 @@ SI and US units, light and dark themes, printable, installable as an app that wo
 |---|---|---|
 | Materials | Materials library and figures of merit (E/ρ, α/k) | Tables 3.2, 3.12, 3.17, 6.1 |
 | Environment | Random vibration response (Miles equation) | Sec. 2.2.4, Eqs. 2.1–2.2 |
+| | Shock, random response and settling time | V2 Eqs. 1.29–1.32, DE 1.5–1.6 |
 | Lens mounting | Lens weight and centre of gravity | Sec. 4.3, Eqs. 4.1–4.9 |
 | | Axial preload to hold a lens | Sec. 4.6.1, Eqs. 4.10–4.12 |
 | | Threaded retaining ring: torque and finest thread | Sec. 4.6.2, Eqs. 4.13–4.18 |
@@ -24,18 +25,24 @@ SI and US units, light and dark themes, printable, installable as an app that wo
 | Interface stress | Contact stress at sharp-corner, tangent and toroidal seats | Sec. 11.4.6, Eqs. 11.32–11.53 |
 | | Radial thermal stress and hoop stress | Sec. 11.7.1–11.7.2, Eqs. 11.59–11.65 |
 | | Preload vs temperature (K3) | Sec. 11.7.3, Eqs. 11.66, 11.72–11.74 |
+| | Lens stack thermal dimensions and athermal spacer | Sec. 11.7.5, Tables 11.12–11.14 |
 | | Glass strength (Weibull) | Sec. 11.3.3, Eq. 11.14 |
 | | Pad contact stress (spherical and cylindrical pads) | Eqs. 11.32–11.42, DE 11.3–11.4 |
 | | Offset-contact bending and sag change | Eqs. 11.54–11.59, DE 11.8–11.9 |
 | | Glass fracture mechanics (K_IC, critical flaw) | Sec. 11.3.2, Eqs. 11.12a–b, Table 11.2 |
+| | Static fatigue and proof testing | Sec. 11.3.5–11.3.6, Eqs. 11.25–11.32, Table 11.6 |
+| | Cemented or bonded joint stress (Chen and Nelson) | Eqs. 4.32, 11.89–11.96, DE 11.13–11.14 |
 | Windows and prisms | Window under pressure: thickness, stress, deflection, OPD | Sec. 6.5, Eqs. 6.2, 6.7, 6.9–6.11 |
+| | Dome under air load and launch | Eqs. 6.3–6.6, DE 6.2–6.3 |
 | | Prism sizer (right-angle, cube, rhomboid, Porro, penta, Dove) | Sec. 7.3, 7.5 |
 | | Porro prism TIR field | Eqs. 7.1, 7.11–7.12, DE 7.3 |
 | | Plate image shift | Sec. 7.2.2, Eqs. 7.3–7.4 |
+| | Wedge, Risley pair, Fresnel reflectance and single-layer coating | Eqs. 7.142–7.143, 9.15–9.18, DE 9.3 |
 | | Adhesive bond size | Sec. 8.4.1, Eq. 8.8 |
 | | Prism clamp: elastomer pad, cantilever and straddling springs | Eqs. 8.1–8.7, DE 8.1–8.2 |
 | Mirrors | Self-weight sag: disc or rectangle on its rim, disc on three points | Eqs. 9.20–9.22, 11.1–11.3, DE 9.5–9.7, 11.1 |
 | | Beam footprint on a tilted mirror | Eqs. 9.6–9.11, DE 9.2 |
+| | Two-mirror periscope | Eqs. 9.1–9.5, DE 9.1 |
 | Flexures | Strut stiffness: plain, stepped, blade-ended | Sec. 10.3.1, Eqs. 10.1–10.5, DE 10.2–10.4 |
 | | Two-hole flexure hinge | Eqs. 10.12–10.19, DE 10.5 |
 | | Leaf and folded leaf spring | Eqs. 10.6–10.11, 10.21–10.27, DE 10.6 |
@@ -43,12 +50,17 @@ SI and US units, light and dark themes, printable, installable as an app that wo
 | | Mirror sag on ten support types, at any angle | V2 Eqs. 1.10–1.11, Table 1.4, DE 1.2 |
 | | Number of axial support points, Bely category | V2 Eqs. 2.31–2.33, Tables 2.2–2.3, DE 2.4 |
 | | Optimum ring, three- and six-point support radius | V2 Eqs. 4.4–4.10, Tables 4.2–4.3, DE 4.2–4.3 |
+| | Horizontal-axis edge support (Schwesinger) | V2 Eqs. 3.1–3.3, Tables 3.1–3.2 |
+| | Hindle nine-point support | V2 Eqs. 4.12–4.15 |
 | | Lightweight mirror: open back or sandwich, sag on N points, quilting | V2 Eqs. 2.6–2.26, 2.45–2.61, DE 2.2–2.3 |
 | | Mirror mass and centre of gravity | V2 Eqs. 2.42–2.43, DE 2.7 |
 | | Thermal distortion and thermal time constant | V2 Eqs. 1.35–1.50, DE 1.8–1.10 |
+| | Ball-and-socket breakaway moment | V2 Eq. 5.3, DE 5.1 |
+| | Lifting stress (central plug or edge ring) | V2 Eqs. 5.12–5.13, Table 5.5, DE 5.2–5.3 |
 | Structures (Vol. 2) | Lens barrel: wall, droop with shear, frequency | V2 Eqs. 7.2–7.15, DE 7.1–7.2 |
 | | Thermal defocus and two-material athermal mount | V2 Eqs. 7.24–7.31, DE 7.4–7.5 |
 | | Athermal truss | V2 Eqs. 7.18–7.19, DE 7.3 |
+| | Serrurier truss and Airy points | V2 Eqs. 7.32–7.34 |
 | | Tangential spider vanes | V2 Eqs. 7.36–7.37, DE 7.6 |
 
 ## Validation
@@ -59,7 +71,7 @@ SI and US units, light and dark themes, printable, installable as an app that wo
 node tests/calc.test.js
 ```
 
-132 checks pass. The largest difference is 3.2% in DE 9.5, where the book uses 5m + 2; all others are within 2.5% (the book's own rounding). Every calculator in the page also has a button that loads its book example.
+185 checks pass. The largest differences are 4.2% and 4.0% in DE 11.13 and 11.14, where the book has arithmetic slips (listed below), and 3.2% in DE 9.5, where the book uses 5m + 2; all others are within 2.5% (the book's own rounding). Where the book gives no worked example (static fatigue, Hindle radii, Airy points), the tests check the equations against the book's tables and limits. Every calculator in the page also has a button that loads its book example.
 
 ## Files
 
@@ -89,6 +101,13 @@ node tests/calc.test.js
   - DE 10.3 and 10.4 approximate the stepped-strut bending with a (7/6)³ factor, and 10.4 has a typo in h; the strut calculator integrates the sections exactly.
   - The ULE example of Sec. 11.3.2 needs a crack geometry factor Y = 1.12; Eq. 11.12b as printed corresponds to Y = √π. Y is an input.
   - In the concave case of DE 11.3 the pad is flatter than the surface, so the contact is conformal and Hertz theory is only approximate; the calculator warns.
+  - DE 6.2 uses P_ST (1.475 MPa) where Eq. 6.4 gives ΔP = 1.405 MPa, and subtracts cos θ instead of 1 in Eq. 6.3. With both slips it gives 5.475 mm; the equations as printed give 5.16 mm. The tests reproduce both.
+  - DE 9.1 prints δ2 = 64.764°; Eq. 9.5 gives −64.764°.
+  - DE 9.3(b) gives 0.017 for MgF₂ on N-BK7 by putting 1.380 against air in Eq. 9.15; Eq. 9.18 gives 0.0126.
+  - Table 11.16 prints wrong I0 coefficients d0 and f0, and DE 11.13 adds C1 as 33.672 instead of 33.769 (book 8479 psi; exact Bessel functions give 8120 psi). DE 11.14(a) has β = 1.018/in (the equation gives 1.065) and C2 = 1.310 (1.350); part (b) drops the factor x from the I1 series, so its 548 psi should be about 220 psi.
+  - Eq. 11.32 writes K_IC^(2−n) because the book defines v = A·K_I^n; the calculator writes it with the crack velocity v0 at K_IC, which gives K_IC².
+  - V2 Sec. 3.2 calls δrms of Eq. 3.1 a wavefront error with 2δrms reflected, but its Pyrex limits (56.7 in. flat, 34.6 in. at K = 0.3) match δrms = 0.071 wave from Eq. 3.1 itself. In V2 Table 3.2 the strap (0.0340) and ±30° (0.6348) values at K = 0.2 do not follow from their own constants (0.0233, 0.281).
+  - V2 DE 5.3 uses d = 8 m for the 8.2 m VLT mirror (15.8 MPa; 16.6 MPa with 8.2 m).
 - IR crystal properties are typical published values; their fracture strengths come from the book's Table 6.1. Check vendor datasheets before relying on any material value.
 - These are preliminary-design estimates, not a substitute for detailed analysis or testing.
 

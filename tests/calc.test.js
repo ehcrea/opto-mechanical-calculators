@@ -285,6 +285,109 @@ check('V2 DE 7.6', 'vane stiffness (N/m)', r.kt, 26.2e6, 0.003);
 check('V2 DE 7.6', 'vane depth b (mm)', r.b * 1e3, 38, 0.005);
 check('V2 DE 7.6', 'theta/T (rad/N m)', r.thetaT, 204e-9, 0.003);
 
+/* ---------- Phase 4a ---------- */
+// V1 Eq. 11.25 vs Table 11.6: stress-corrosion exponent from CTE
+check('V1 T11.6', 'n for BK7 from its CTE (Table: 20)', C.nFromCTE(7.1e-6), 20, 0.03);
+check('V1 T11.6', 'n for fused silica from CTE (Table: 35)', C.nFromCTE(0.58e-6), 35, 0.05);
+// Eq. 11.27 scaling and Eq. 11.28 at t = t0 are identities; Eq. 11.32 ratio law
+r = C.fatigue({ n: 20, s0: 50e6, t0: 1, tf: 1, FS: 1, sA: 25e6, rp: 2, KIC: 0.85e6, Y: 1.985, v0: 1, tLife: 0 });
+check('V1 11.27', 'life at half the strength = 2^n t0', r.tAtS, 2 ** 20, 1e-9);
+check('V1 11.28', 'allowable at t = t0, FS = 1, equals s0', r.sAllow, 50e6, 1e-9);
+const r2 = C.fatigue({ n: 20, s0: 50e6, t0: 1, tf: 1, FS: 1, sA: 25e6, rp: 4, KIC: 0.85e6, Y: 1.985, v0: 1, tLife: 0 });
+check('V1 11.32', 'proof ratio 2 -> 4 multiplies life by 2^(n-2)', r2.tProof / r.tProof, 2 ** 18, 1e-9);
+
+// V1 DE 11.13 cemented doublet (US units). The book's I0 polynomial (Table 11.16) has wrong d0 and f0;
+// exact Bessel functions give 8120 psi against the printed 8479 psi.
+r = C.bondStress({ a1: 7.39e-6, a2: 2.72e-6, dT: -148, Ee: 1.6e5, nue: 0.43, te: 0.001, E1: 1.175e7, nu1: 0.274, t1: 0.866, E2: 9.86e6, nu2: 0.293, t2: 1.1, R: 1.575 });
+check('V1 DE 11.13', 'cement shear modulus (psi)', r.Se, 5.594e4, 0.001);
+check('V1 DE 11.13', 'beta (1/in)', r.beta, 3.130, 0.001);
+check('V1 DE 11.13', 'I1(x) (book series 22.775)', r.I1, 22.775, 0.003);
+check('V1 DE 11.13', 'joint shear stress (psi)', r.Ss, 8479, 0.05);
+// V1 DE 11.14(a) prism bonded to titanium: the book's beta (1.018) and C2 (1.310) are slips; they nearly cancel.
+r = C.bondStress({ a1: 4.9e-6, a2: 0.32e-6, dT: -90, Ee: 1e5, nue: 0.43, te: 0.004, E1: 16.5e6, nu1: 0.31, t1: 0.866, E2: 10.6e6, nu2: 0.17, t2: 1.378, R: 1.949 / 2 });
+check('V1 DE 11.14', 'adhesive shear modulus (psi)', r.Se, 3.497e4, 0.001);
+check('V1 DE 11.14', 'joint shear stress, part (a) (psi)', r.Ss, 1513, 0.05);
+
+// V1 Table 11.12 (CTE per °F, inches): aluminium cell, triplet stack
+const stack = [[0.118, 4.5, 0.8], [0.112, 13.1, 0.8], [0.53, 3.9, 0.8], [0.058, 13.1, 0.8], [0.246, 3.5, 0.8]].map(([t, a, rr]) => ({ t, a: a * 1e-6, r: rr }));
+r = C.thermStack({ items: stack, aC: 13.1e-6, rC: 0.801, TA: 68, Tmin: -80, Tmax: 160, comp: 3, trim: 2 });
+check('V1 T11.12', 'stack growth at Tmax (in)', r.hi.dStack, 0.000523, 0.005);
+check('V1 T11.12', 'cell minus stack at Tmax (in)', r.hi.dd, 0.000759, 0.005);
+check('V1 T11.12', 'cell minus stack at Tmin (in)', -r.lo.dd, 0.001221, 0.005);
+check('V1 T11.13', 'L1 radial clearance at Tmax (in)', r.hi.clear[0], 0.001634, 0.005);
+check('V1 T11.13', 'L2 radial clearance at Tmin (in)', -r.lo.clear[2], 0.000091, 0.03);
+// Table 11.14: stainless 416 cell, spacer 2 in CRES 303, lens 2 trimmed by the step bevel
+stack[3].a = 9.6e-6;
+r = C.thermStack({ items: stack, aC: 5.5e-6, rC: 0.801, TA: 68, Tmin: -80, Tmax: 160, comp: 3, trim: 2 });
+check('V1 T11.14', 'athermal spacer 2 length (in)', r.compT, 0.122737, 0.001);
+check('V1 T11.14', 'lens 2 edge thickness (in)', r.trimT, 0.465263, 0.001);
+
+// V1 DE 6.2 ZnS dome at Mach 4: the book uses P_ST (1.475 MPa) for the pressure difference
+// and subtracts cos θ instead of 1 in Eq. 6.3; with both slips it reproduces 5.475 mm.
+check('V1 DE 6.2', 'stagnation ratio P_ST/P_inf (Eq. 6.5)', C.pitotRatio(4, 1.4), 21.068, 0.0005);
+r = C.dome({ src: 'mach', M: 4, eta: 1.4, Pinf: 0.07e6, R: 0.05, th: 30 * C.D2R, SF: 100e6, fs: 4, t: 5.475e-3 });
+check('V1 DE 6.2', 'pressure difference (MPa)', r.dP / 1e6, 1.405, 0.001);
+check('V1 DE 6.2', 'thickness with the book slips (mm)', C.domeThickness(50, 1.475, 30 * C.D2R, 25, Math.cos(30 * C.D2R)), 5.475, 0.002);
+check('V1 DE 6.2', 'stress at 5.475 mm with the slips (MPa)', C.domeStress(50, 1.475, 5.475, 30 * C.D2R, Math.cos(30 * C.D2R)), 25.007, 0.001);
+r = C.dome({ src: 'accel', rho: 3980, t: 2e-3, aG: 15000, R: 0.05, th: 30 * C.D2R, SF: 300e6, fs: 4 });
+check('V1 DE 6.3', 'launch pressure on a sapphire dome (MPa)', r.dP / 1e6, 1.17, 0.005);
+
+// V2 DE 1.5 random response and DE 1.6 settling time (fn 393 Hz radial, 2220 Hz axial, Q 35)
+r = C.shock({ fn: 393, Q: 35, psd: 0.02, x1: 1, settle: 0.01 });
+check('V2 DE 1.5', 'radial rms acceleration (g)', r.Arms, 21, 0.015);
+check('V2 DE 1.5', 'radial rms displacement (m)', r.Xrms, 33e-6, 0.03);
+check('V2 DE 1.6', 'settling time to 1 % (s)', r.tSettle, 0.131, 0.005);
+r = C.shock({ fn: 2220, Q: 35, psd: 0.02, x1: 1, settle: 0.01 });
+check('V2 DE 1.5', 'axial rms acceleration (g)', r.Arms, 49, 0.01);
+check('V2 DE 1.5', 'axial rms displacement (m)', r.Xrms, 2.5e-6, 0.02);
+
+// V2 Sec. 3.2 Pyrex in a ±45° V-mount, D/t = 8: δrms = 0.071 wave (Eq. 3.1, λ = 0.55 µm) at 56.7 in flat, 34.6 in at K = 0.3
+r = C.hSupport({ type: 'v45', D: 1, t: 1 / 8, R: 0, rho: 2230, E: 63e9, lam: 0.55e-6, limit: 0.071, src: 'sch' });
+check('V2 Sec 3.2', 'largest flat Pyrex mirror (in)', r.Dmax / IN, 56.7, 0.015);
+r = C.hSupport({ type: 'v45', D: 0.879, t: 0.879 / 8, R: 0.879 / 0.3, rho: 2230, E: 63e9, lam: 0.55e-6, limit: 0.071, src: 'sch' });
+check('V2 Sec 3.2', 'K from D, t and R (Eq. 3.2)', r.K, 0.3, 0.001);
+check('V2 Sec 3.2', 'largest K = 0.3 Pyrex mirror (in)', r.Dmax / IN, 34.6, 0.015);
+check('V2 Tab 3.2', 'Vukobratovich C_K, ±45° V, K = 0.2', C.vukCK('v45', 0.2), 0.1148, 0.001);
+check('V2 Tab 3.2', 'Vukobratovich C_K, one point, K = 0.2', C.vukCK('one', 0.2), 0.2440, 0.002);
+check('V2 Tab 3.2', 'Vukobratovich C_K, push-pull, K = 0.2', C.vukCK('push', 0.2), 0.00362, 0.003);
+// The strap (0.0340) and ±30° (0.6348) entries of the K = 0.2 column do not follow from their own a0..a2 (0.0233, 0.281).
+
+// V2 Eqs. 4.12-4.15 Hindle radii
+r = C.hindle({ D: 1, W: 1 });
+check('V2 Eq 4.12', 'R_E / D', r.RE, 0.289, 0.002);
+check('V2 Eq 4.13', 'R_I / D', r.RI, 0.144, 0.003);
+check('V2 Eq 4.14', 'R_O / D', r.RO, 0.408, 0.001);
+check('V2 Eq 4.12', 'R_E splits the area 1 : 2 (inner share)', r.areaIn, 1 / 3, 1e-9);
+
+// V2 DE 5.1 ball-and-socket radius; DE 5.2-5.3 lifting stress
+check('V2 DE 5.1', 'largest ball radius (mm)', C.ballRadius({ MB: 75e-3, mu: 1, F: 2.6 * C.G0, th: 50 * C.D2R, phi: 90 * C.D2R }) * 1e3, 3.5, 0.002);
+r = C.handling({ type: 'plug', d: 4, d0: 1.3, h: 0.57, rho: 2200 });
+check('V2 DE 5.2', 'Mayall lifting stress (kPa)', r.s / 1e3, 526, 0.002);
+r = C.handling({ type: 'plug', d: 8, d0: 1, h: 8 / 47, rho: 2530 });
+check('V2 DE 5.3', 'VLT lifting stress (MPa)', r.s / 1e6, 15.8, 0.003);
+
+// V2 Eqs. 7.32-7.34 Airy points and Serrurier truss
+check('V2 Eq 7.33', 'Airy point, no end load (s / L)', C.airyEnd(1, 0, 1), 0.2113, 0.0005);
+check('V2 Eq 7.32', 'two supports: (1 - L_S)/2 = 0.2113', (1 - C.airyN(1, 2)) / 2, 0.2113, 0.0005);
+r = C.serrurier({ PA: 1000, PB: 2000, LA: 1, LB: 2, b: 1, E: 200e9, aA: 1e-3, aB: 1e-3, el: 0 });
+check('V2 Eq 7.34', 'strut area for equal deflection gives d_A = d_B', C.serrDefl(2000, 1, 200e9, r.aBreq, 2), r.dA, 1e-9);
+
+// V1 DE 9.1 periscope: the book prints δ2 = 64.764°; Eq. 9.5 gives −64.764° (δ1 + δ2 = δ)
+r = C.periscope({ dy: 24, dx: -2, delta: 30 * C.D2R });
+check('V1 DE 9.1', 'sigma (deg, magnitude)', -r.sigma / C.D2R, 4.764, 0.001);
+check('V1 DE 9.1', 'theta1 (deg)', r.th1 / C.D2R, 42.618, 0.001);
+check('V1 DE 9.1', 'theta2 (deg, magnitude)', -r.th2 / C.D2R, 27.618, 0.001);
+check('V1 DE 9.1', 'delta1 (deg)', r.d1 / C.D2R, 94.764, 0.001);
+
+// V1 Eq. 9.16 example and DE 9.3. The book's (b) puts n = 1.380 against the glass in Eq. 9.15 (0.017);
+// Eq. 9.18 gives 0.0126.
+check('V1 Eq 9.16', 'reflectance at 70°, n 1.523', C.fresnelOblique(1.523, 70 * C.D2R).R, 0.175, 0.01);
+check('V1 DE 9.3', 'ideal film index', C.arCoat(1, 1.38, 1.517).ideal, 1.232, 0.001);
+check('V1 DE 9.3', 'uncoated reflectance', C.fresnel(1.517), 0.042, 0.01);
+check('V1 DE 9.3', 'coated reflectance, Eq. 9.18 (book 0.017)', C.arCoat(1, 1.38, 1.517).R, 0.0126, 0.01);
+r = C.wedge({ n: 1.517, V: 64.2, th: 1 * C.D2R, beta: 0, I: 0, nf: 0 });
+check('V1 Eq 7.142', 'thin-wedge deviation vs exact, 1° BK7', r.dev, r.exact, 0.002);
+
 console.log(rows.join('\n'));
 console.log(`\n${pass} passed, ${fail} failed`);
 if (typeof process !== 'undefined') process.exitCode = fail ? 1 : 0;
