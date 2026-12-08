@@ -21,6 +21,8 @@ const UNITS = {
   compl: { SI: ['1/MPa', 1e-6], US: ['in²/lbf', 1 / PSI] },
   pitch: { SI: ['threads/mm', 1000], US: ['TPI', 1 / IN] },
   ang: { SI: ['°', Math.PI / 180] }, hz: { SI: ['Hz', 1] }, g: { SI: ['g', 1] }, psd: { SI: ['g²/Hz', 1] },
+  rstiff: { SI: ['N·m/rad', 1], US: ['lbf·in/rad', LBF * IN] },
+  kic: { SI: ['MPa·√m', 1e6], US: ['ksi·√in', 1e3 * PSI * Math.sqrt(IN)] },
   none: { SI: ['', 1] }, pct: { SI: ['%', 0.01] }, waves: { SI: ['waves', 1] }
 };
 let SYS = 'SI';
@@ -111,6 +113,26 @@ function lensSVG(W, H, L, marks = {}) {
   s += `<text x="${Math.min(X(0), X(OMC.sag(L.R1, a))) - 10}" y="${H - 12}" text-anchor="end">surface 1</text><text x="${Math.max(X(L.tc), X(L.tc + OMC.sag(L.R2, a))) + 10}" y="${H - 12}">surface 2</text>`;
   return s;
 }
+
+/* line chart in display units: pts [[x, y]], optional horizontal limit [label, y] and marker [x, y, label] */
+function curve(W, H, pts, o) {
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]).concat(o.limit ? [o.limit[1]] : [], o.mark ? [o.mark[1]] : []).filter(y => isFinite(y) && (!o.logy || y > 0));
+  const ylo = o.logy ? Math.min(...ys) / 1.5 : 0, yhi = Math.max(...ys) * (o.logy ? 1.5 : 1.08) || 1;
+  const F = frame(W, H, { x: [Math.min(...xs), Math.max(...xs)], y: [ylo, yhi], logx: o.logx, logy: o.logy, xl: o.xl, yl: o.yl });
+  let s = F.s;
+  if (o.limit) { const y = F.Y(o.limit[1]); s += `<line x1="${F.M.l}" x2="${W - F.M.r}" y1="${y}" y2="${y}" stroke="var(--ok)" stroke-width="2" stroke-dasharray="6 4"/><text x="${W - F.M.r - 6}" y="${y - 7}" text-anchor="end" fill="var(--ok)">${esc(o.limit[0])}</text>`; }
+  s += `<path d="${path(pts.filter(p => isFinite(p[1]) && (!o.logy || p[1] > 0)), F.X, F.Y)}" fill="none" stroke="var(--accent)" stroke-width="2.5"/>`;
+  if (o.mark && isFinite(o.mark[1])) { const x = F.X(o.mark[0]), y = F.Y(o.mark[1]); s += `<circle cx="${x}" cy="${y}" r="6" fill="var(--accent)"/><text x="${x + 10}" y="${y - 10}">${esc(o.mark[2] || '')}</text>`; }
+  return s;
+}
+const range = (a, b, n, log) => Array.from({ length: n + 1 }, (_, i) => log ? a * (b / a) ** (i / n) : a + (b - a) * i / n);
+const ARROW = id => `<defs><marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10Z" fill="var(--accent)"/></marker></defs>`;
+/* fracture toughness, Vol. 1 Table 11.2 (MPa·√m) */
+const KICS = [['Corning 7940 fused silica', 0.74], ['Corning 7971 ULE', 0.75], ['Corning 7740 Pyrex', 0.76], ['Schott BK7', 0.85], ['Schott BK1', 0.82], ['Schott K3', 0.79],
+  ['Schott K7', 0.95], ['Schott SK7', 0.87], ['Schott SK11', 0.78], ['Schott SK16', 0.78], ['Schott BaK2', 0.72], ['Schott BaF3', 0.67], ['Schott F2', 0.55], ['Schott F5', 0.63],
+  ['Schott SF1', 0.64], ['Schott SF7', 0.67], ['SF58', 0.38], ['LaK10', 0.95], ['KzF6', 1.03], ['ZnSe', 0.5], ['ZnS', 1.0], ['Germanium (single crystal)', 0.7], ['Silicon', 0.9],
+  ['ALON', 1.4], ['Sapphire', 2.0], ['Y₂O₃', 0.7], ['SiC', 4.0], ['Diamond (single crystal)', 3.4]].map(([name, K]) => ({ name, K, cat: '' }));
+SRC.kic = () => KICS;
 
 /* ---------- calculator definitions (all values SI) ---------- */
 const mm = 1e-3, MPa = 1e6, GPa = 1e9, ppm = 1e-6;
@@ -211,6 +233,69 @@ const CALCS = [
   method: ['Bayar: te = (DG/2)(αM − αG)/(αe − αM) (Eq. 4.27); α* = αe(1+ν)/(1−ν) (Eq. 4.28)', 'Muench: te = (DG/2)(1−ν)(αM−αG)/[αe − αM + ν(αe − αG)] (Eq. 4.29)', 'DeLuzio: Eq. 4.30', 'δ = 2·aG·W·te / {π·DG·tE·[Ee/(1−ν²) + Se]}, Se = Ee/[2(1+ν)] (Eqs. 4.31–4.32)'],
   notes: ['Bulk-CTE Bayar runs about 3× thicker than the others; the book treats Muench or Bayar-with-α* as adequate for design.', 'The example button loads the thickness inputs only; decentration was checked against Design Example 4.13 separately.'] },
 
+{ id: 'flange', group: 'Lens mounting', title: 'Flange retainer', ref: 'Vol. 1 Eqs. 4.19–4.23, Design Example 4.10',
+  intro: 'Thickness, deflection and bending stress of a continuous flange (a cantilevered annulus) that clamps a lens.',
+  inputs: [{ mat: 'mt', label: 'Flange material', cats: METAL, map: { E: 'E', nu: 'nu', Sy: 'S' } },
+    { h: 'Load and geometry' }, { id: 'P', label: 'Total preload', q: 'force', def: 120 * LBF }, { id: 'a', label: 'Outer radius a (flange root)', q: 'len', def: 7.885 * IN },
+    { id: 'b', label: 'Inner radius b (contact)', q: 'len', def: 7.75 * IN }, { id: 't', label: 'Flange thickness', q: 'len', def: 0, note: '0 = design for the safety factor' },
+    { h: 'Material' }, { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 113.8 * GPa }, { id: 'nu', label: 'Poisson ratio', q: 'none', def: 0.34 },
+    { id: 'Sy', label: 'Yield stress', q: 'stress', def: 827 * MPa }, { id: 'fs', label: 'Safety factor', q: 'none', def: 2 }],
+  example: { label: 'Design Example 4.10', vals: { P: 120 * LBF, a: 7.885 * IN, b: 7.75 * IN, t: 0, E: 1.65e7 * PSI, nu: 0.34, Sy: 120000 * PSI, fs: 2 }, book: [['thickness', 0.0057 * IN, 'len'], ['deflection', 0.0067 * IN, 'len']] },
+  compute: v => OMC.flange(v),
+  hero: (r, v) => v.t > 0 ? ['Flange deflection at preload', r.delta, 'len'] : ['Minimum flange thickness', r.tmin, 'len'],
+  results: (r, v) => [['Minimum thickness for the safety factor', r.tmin, 'len'], ['Thickness used', r.t, 'len'], ['Deflection to reach the preload', r.delta, 'len'],
+    ['Bending stress', r.SB, 'stress', '', r.sf < v.fs ? 'bad' : 'good'], ['Safety factor on yield', r.sf, 'none'], ['Flange spring rate', r.k, 'stiff'], ['K_C', r.KC, 'none']],
+  flags: (r, v) => v.t > 0 && r.sf < v.fs ? [['The flange is thinner than the safety factor needs.', false]] : [['Machine the deflection Δ into the flange (or set it with a ground spacer) so the preload is reached when it seats.', true]],
+  draw(W, H, v, r) {
+    const pts = range(r.tmin * 0.6, r.tmin * 2.5, 50).map(t => [toDisp(t, 'len'), toDisp(OMC.flange({ ...v, t }).SB, 'stress')]);
+    return curve(W, H, pts, { xl: `flange thickness (${U('len')[0]})`, yl: `bending stress (${U('stress')[0]})`, limit: ['yield / safety factor', toDisp(v.Sy / v.fs, 'stress')], mark: [toDisp(r.t, 'len'), toDisp(r.SB, 'stress'), 'this design'] });
+  },
+  method: ['m = 1/ν; Δ = (K_A − K_B)·P / t³ (Eq. 4.19), K_A and K_B from Eqs. 4.20–4.21', 'σ_B = K_C·P / t² (Eq. 4.23); t = √(f_S·K_C·P / S_Y) (Eq. 4.22)'],
+  notes: ['a is the radius where the flange joins the cell wall, b the radius where it presses on the lens; a − b is the cantilever length.', 'The book prints K_C = 0.0164 for Design Example 4.10; the thickness and deflection match.'] },
+
+{ id: 'clips', group: 'Lens mounting', title: 'Spring clips', ref: 'Vol. 1 Eqs. 4.24–4.25, 8.5, Design Example 4.11',
+  intro: 'Deflection, bending stress and bend angle of N cantilevered spring clips that share the preload on a lens or prism.',
+  inputs: [{ mat: 'mt', label: 'Clip material', cats: METAL, map: { E: 'E', nu: 'nu', Sy: 'S' } },
+    { h: 'Load' }, { id: 'P', label: 'Total preload', q: 'force', def: 1.9 * LBF }, { id: 'N', label: 'Number of clips', q: 'none', def: 3 },
+    { h: 'Clip' }, { id: 'L', label: 'Free length L', q: 'len', def: 0.313 * IN }, { id: 'b', label: 'Width b', q: 'len', def: 0.2 * IN }, { id: 't', label: 'Thickness t', q: 'len', def: 0.01 * IN },
+    { h: 'Material' }, { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 113.8 * GPa }, { id: 'nu', label: 'Poisson ratio', q: 'none', def: 0.34 }, { id: 'Sy', label: 'Yield stress', q: 'stress', def: 827 * MPa }],
+  example: { label: 'Design Example 4.11', vals: { P: 1.9 * LBF, N: 3, L: 0.313 * IN, b: 0.2 * IN, t: 0.01 * IN, E: 16.5e6 * PSI, nu: 0.34, Sy: 120000 * PSI }, book: [['deflection', 0.021 * IN, 'len'], ['bending stress', 59375 * PSI, 'stress']] },
+  compute: v => ({ ...OMC.clips({ ...v, N: Math.max(1, Math.round(v.N)) }), Pi: v.P / Math.max(1, Math.round(v.N)) }),
+  hero: r => ['Clip deflection', r.delta, 'len'],
+  results: r => [['Load per clip', r.Pi, 'force'], ['Bending stress at the root', r.SB, 'stress', '', r.sf < 2 ? 'bad' : 'good'], ['Safety factor on yield', r.sf, 'none'], ['Bend angle at the tip', r.phi, 'ang'], ['Combined spring rate', r.k, 'stiff']],
+  flags: r => r.sf < 2 ? [['Safety factor below 2: use a thicker or wider clip, or a longer one with more deflection.', false]] : [['Set the deflection with a spacer or shim under the clip so the preload is repeatable.', true]],
+  draw(W, H, v, r) {
+    const pts = range(v.t * 0.5, v.t * 2, 50).map(t => [toDisp(t, 'len'), toDisp(OMC.clips({ ...v, t, N: Math.max(1, Math.round(v.N)) }).SB, 'stress')]);
+    return curve(W, H, pts, { xl: `clip thickness (${U('len')[0]})`, yl: `bending stress (${U('stress')[0]})`, limit: ['yield', toDisp(v.Sy, 'stress')], mark: [toDisp(v.t, 'len'), toDisp(r.SB, 'stress'), 'this clip'] });
+  },
+  method: ['Δ = (1 − ν²)·4P·L³ / (E·b·t³·N) (Eq. 4.24)', 'σ_B = 6P·L / (b·t²·N) (Eq. 4.25)', 'φ = (1 − ν²)·6L²·P / (E·b·t³·N) (Eq. 8.5)'],
+  notes: ['P is the total preload; each of the N clips carries P/N.', 'The same equations size the cantilevered springs on a prism (Design Example 8.2): see the prism clamp calculator.'] },
+
+{ id: 'spacer', group: 'Lens mounting', title: 'Spacer length', ref: 'Vol. 1 Eqs. 5.1–5.3, Design Example 5.1',
+  intro: 'Axial length of a spacer or shoulder between two lenses, from the air space at the vertices and the sags at the contact heights.',
+  inputs: [{ h: 'Air space' }, { id: 't', label: 'Vertex air space t', q: 'len', def: 0.196 * IN },
+    { h: 'Rear surface of lens J' }, { id: 'RJ', label: 'Radius R_J', q: 'len', def: -2.944 * IN, note: '+ when the centre is to the right; 0 = flat' }, { id: 'yJ', label: 'Contact height y_J', q: 'len', def: 0.96 * IN },
+    { h: 'Front surface of lens K' }, { id: 'RK', label: 'Radius R_K', q: 'len', def: 2.72 * IN }, { id: 'yK', label: 'Contact height y_K', q: 'len', def: 0.864 * IN }],
+  example: { label: 'Design Example 5.1', vals: { t: 0.196 * IN, RJ: -2.944 * IN, yJ: 0.96 * IN, RK: 2.72 * IN, yK: 0.864 * IN }, book: [['spacer length', 0.498 * IN, 'len']] },
+  compute: v => OMC.spacer(v),
+  hero: r => ['Spacer length at the contacts', r.L, 'len'],
+  results: r => [['Sag S_J at y_J', r.SJ, 'len'], ['Sag S_K at y_K', r.SK, 'len']],
+  flags: r => r.L <= 0 ? [['The surfaces cross at these contact heights: lower them or increase the air space.', false]] : [],
+  draw(W, H, v, r) {
+    const ytop = Math.max(v.yJ, v.yK) * 1.35;
+    const arc = (R, z0, ym) => { const p = []; for (let i = 0; i <= 40; i++) { const y = -ym + 2 * ym * i / 40; p.push([z0 + OMC.sag(R, Math.abs(y)), y]); } return p; };
+    const A = arc(v.RJ, 0, v.yJ), B = arc(v.RK, v.t, v.yK), zs = A.concat(B).map(p => p[0]), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    const k = Math.min((W - 100) / (z1 - z0 || 1), (H - 50) / (2 * ytop)), ox = W / 2 - (z0 + z1) / 2 * k, oy = H / 2;
+    const X = z => ox + z * k, Y = y => oy - y * k, zJ = r.SJ, zK = v.t + r.SK;
+    const sp = s => `<path d="M${X(zJ)},${Y(s * v.yJ)}L${X(zK)},${Y(s * v.yK)}L${X(zK)},${Y(s * ytop)}L${X(zJ)},${Y(s * ytop)}Z" fill="var(--accent)" opacity=".3" stroke="var(--accent)" stroke-width="2"/>`;
+    return `<line x1="10" x2="${W - 10}" y1="${oy}" y2="${oy}" stroke="var(--text-3)" stroke-dasharray="10 4 2 4"/>` + sp(1) + sp(-1) +
+      `<path d="${path(A, X, Y)}" fill="none" stroke="var(--text)" stroke-width="2.5"/><path d="${path(B, X, Y)}" fill="none" stroke="var(--text)" stroke-width="2.5"/>` +
+      `<text x="${X(zJ) - 8}" y="${oy + 18}" text-anchor="end">lens J</text><text x="${X(zK) + 8}" y="${oy + 18}">lens K</text>` +
+      `<text x="${(X(zJ) + X(zK)) / 2}" y="${Y(ytop) - 8}" text-anchor="middle">L = ${esc(fq(r.L, 'len', 4))}</text>`;
+  },
+  method: ['Sag S = R − √(R² − y²), signed with R (Eq. 5.2)', 'L = t + S_K − S_J (Eqs. 5.1, 5.3)'],
+  notes: ['Contact heights are where the spacer ends touch each surface; they need not be equal.', 'For a sharp-corner contact, also check the contact stress at each end.'] },
+
 { id: 'contact', group: 'Interface stress', title: 'Contact stress at a lens seat', ref: 'Vol. 1 Sec. 11.4.6, Eqs. 11.32–11.53',
   intro: 'Peak and average stress where a preloaded lens touches a sharp-corner, tangent (conical) or toroidal seat.',
   inputs: [{ h: 'Interface' }, { id: 'type', label: 'Seat shape', type: 'select', def: 'sharp', opts: [['sharp', 'Sharp corner'], ['tangent', 'Tangent (cone)'], ['toroid', 'Toroid']] },
@@ -303,6 +388,73 @@ const CALCS = [
   method: ['Pf = 1 − exp[−(A/A0)·(σ/σ0)^m] (Eq. 11.14 with the usual area scaling)', 'σ at target Pf = σ0·[−ln(1 − Pf)/(A/A0)]^(1/m)'],
   notes: ['Surface finish dominates strength: ground and polished Zerodur differ by almost 3× in σ0.', 'Static fatigue (Sec. 11.3.5) lowers long-term strength further; it is not included here.'] },
 
+{ id: 'pads', group: 'Interface stress', title: 'Pad contact stress', ref: 'Vol. 1 Eqs. 11.32–11.42, Design Examples 11.3–11.4',
+  intro: 'Hertz stresses under spherical (point) or cylindrical (line) pads pressing on a convex, concave or flat optical surface.',
+  inputs: [{ h: 'Pads' }, { id: 'pad', label: 'Pad shape', type: 'select', def: 'sph', opts: [['sph', 'Spherical (point contact)'], ['cyl', 'Cylindrical (line contact)']] },
+    { id: 'surf', label: 'Optic surface', type: 'select', def: 'convex', opts: [['convex', 'Convex'], ['concave', 'Concave'], ['flat', 'Flat']] },
+    { id: 'R', label: 'Optic surface radius', q: 'len', def: 16 * IN, show: v => v.surf !== 'flat' }, { id: 'Rp', label: 'Pad radius', q: 'len', def: 20 * IN },
+    { id: 'b', label: 'Cylinder contact length', q: 'len', def: 0.125 * IN, show: v => v.pad === 'cyl' },
+    { id: 'P', label: 'Total preload', q: 'force', def: 5.4 * LBF }, { id: 'N', label: 'Number of pads', q: 'none', def: 3 },
+    { mat: 'gl', label: 'Optic material', cats: GLASS, map: { EG: 'E', nuG: 'nu' } }, { mat: 'mt', label: 'Pad material', cats: METAL, map: { EM: 'E', nuM: 'nu' } },
+    { h: 'Materials' }, { id: 'EG', label: 'Optic modulus', q: 'mod', def: 82.7 * GPa }, { id: 'nuG', label: 'Optic Poisson ratio', q: 'none', def: 0.206 },
+    { id: 'EM', label: 'Pad modulus', q: 'mod', def: 68.26 * GPa }, { id: 'nuM', label: 'Pad Poisson ratio', q: 'none', def: 0.332 },
+    { id: 'allow', label: 'Allowable tensile stress', q: 'stress', def: 6.9 * MPa, note: '1000 psi rule of thumb' }],
+  example: { label: 'Design Example 11.3', vals: { pad: 'sph', surf: 'convex', R: 16 * IN, Rp: 20 * IN, P: 5.4 * LBF, N: 3, EG: 1.2e7 * PSI, nuG: 0.206, EM: 9.9e6 * PSI, nuM: 0.332 }, book: [['peak tensile (convex)', 1048 * PSI, 'stress']] },
+  compute: v => OMC.padStress({ ...v, R: v.surf === 'flat' ? 0 : v.R, N: Math.max(1, Math.round(v.N)) }),
+  hero: r => ['Peak tensile stress', r.st, 'stress'],
+  results: (r, v) => [['Load per pad', r.Pi, 'force'], ['Peak compressive stress', r.sc, 'stress'], ['Peak tensile stress', r.st, 'stress', '', r.st > v.allow ? 'bad' : 'good'],
+    ['Average compressive stress', r.sAvg, 'stress'], ['Average tensile stress', r.stAvg, 'stress'],
+    v.pad === 'sph' ? ['Contact radius', r.rc, 'slen'] : ['Contact width', r.width, 'slen'], ...(v.pad === 'cyl' ? [['Line load', r.p, 'lin']] : []), ['K2', r.K2, 'compl']],
+  flags: (r, v) => [...(r.flatterPad ? [['The pad is flatter than the concave surface, so the contact is conformal: Hertz theory overestimates the area. Use a pad radius smaller than the surface radius.', false]] : []),
+    r.st > v.allow ? ['Peak tensile stress exceeds the allowable: use more pads, a larger pad radius or less preload.', false] : ['Peak tensile stress is within the allowable.', true]],
+  draw: (W, H, v, r) => hbars(W, H, [['Peak compressive', r.sc], ['Peak tensile', r.st, 1], ['Average compressive', r.sAvg], ['Average tensile', r.stAvg]], 'stress', ['allowable tensile', v.allow]),
+  method: ['D1 = 2R (optic), D2 = 2R_pad; K1 = (D1 ± D2)/(D1·D2), or 1/D2 on a flat (Eq. 11.37); K2 = (1−ν_G²)/E_G + (1−ν_M²)/E_M (Eq. 11.38)',
+    'Sphere: σ_C = 0.918·(K1²·P_i/K2²)^⅓ (Eq. 11.39), contact radius 0.721·(P_i·K2/K1)^⅓ (Eq. 11.35)',
+    'Cylinder: p = P_i/b, σ_C = 0.798·√(p·K1/K2) (Eq. 11.40), width Δy = 1.6·√(K2·p/K1) (Eq. 11.41)', 'σ_T = (1 − 2ν_G)·σ_C / 3 (Eq. 11.32)'],
+  notes: ['Design Example 11.4 (cylindrical pad on a flat prism face) is reproduced by the tests: 2284 psi peak compressive.', 'In the concave case of Design Example 11.3 the pad radius (20 in.) is larger than the surface radius (16 in.); the book still applies Hertz and gets 243 psi.'] },
+
+{ id: 'offset', group: 'Interface stress', title: 'Offset-contact bending', ref: 'Vol. 1 Eqs. 11.54–11.59, Design Examples 11.8–11.9',
+  intro: 'Bending stress and surface sag change when a preloaded optic is held at different radii on its two sides.',
+  inputs: [{ h: 'Load and contacts' }, { id: 'P', label: 'Total preload', q: 'force', def: 2000 * LBF }, { id: 'y1', label: 'Contact radius, side 1', q: 'len', def: 9.5 * IN },
+    { id: 'y2', label: 'Contact radius, side 2', q: 'len', def: 9.88 * IN }, { id: 'tE', label: 'Optic thickness at the contacts', q: 'len', def: 2.5 * IN },
+    { mat: 'gl', label: 'Optic material', cats: GLASS, map: { E: 'E', nu: 'nu' } },
+    { h: 'Material' }, { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 73.1 * GPa }, { id: 'nu', label: 'Poisson ratio', q: 'none', def: 0.17 },
+    { id: 'lam', label: 'Wavelength', q: 'slen', def: 0.6328e-6 }, { id: 'allow', label: 'Allowable tensile stress', q: 'stress', def: 6.9 * MPa }],
+  example: { label: 'Design Examples 11.8 and 11.9', vals: { P: 2000 * LBF, y1: 9.5 * IN, y2: 9.88 * IN, tE: 2.5 * IN, E: 1.06e7 * PSI, nu: 0.17 }, book: [['tensile stress', 11.79 * PSI, 'stress'], ['sag change', 3.604e-5 * IN, 'slen']] },
+  compute: v => v.y1 === v.y2 ? { error: 'The contact radii are equal: there is no bending moment.' } : OMC.offsetBend(v),
+  hero: r => ['Bending tensile stress', r.sT, 'stress'],
+  results: (r, v) => [['Bending tensile stress', r.sT, 'stress', '', r.sT > v.allow ? 'bad' : 'good'], ['Change in surface sag', r.dSag, 'slen'], ['Sag change in waves', r.dSag / v.lam, 'waves'],
+    ['K7', r.K7, 'none'], ['K9', r.K9, 'area']],
+  flags: (r, v) => [r.sT > v.allow ? ['Bending stress exceeds the allowable: bring the contact radii closer together.', false] : ['Matching the contact radii on both sides removes this bending entirely.', true]],
+  draw(W, H, v, r) {
+    const yb = Math.max(v.y1, v.y2), k = Math.min((W - 60) / (2.4 * yb), (H - 110) / v.tE), cx = W / 2, cy = H / 2, hw = 1.15 * yb * k, ht = v.tE * k / 2;
+    const arr = (y, top) => { const x = cx + y * k, y0 = top ? cy - ht - 40 : cy + ht + 40, y1 = top ? cy - ht - 3 : cy + ht + 3; return `<path d="M${x},${y0}L${x},${y1}" stroke="var(--accent)" stroke-width="3" marker-end="url(#ob)"/>`; };
+    return ARROW('ob') + `<rect x="${cx - hw}" y="${cy - ht}" width="${2 * hw}" height="${2 * ht}" fill="var(--glass)" stroke="var(--text)" stroke-width="2"/>` +
+      arr(v.y1, 1) + arr(-v.y1, 1) + arr(v.y2, 0) + arr(-v.y2, 0) +
+      `<text x="${cx}" y="${cy - ht - 46}" text-anchor="middle">side 1 at ±${esc(fq(v.y1, 'len', 4))}</text><text x="${cx}" y="${cy + ht + 58}" text-anchor="middle">side 2 at ±${esc(fq(v.y2, 'len', 4))}</text>`;
+  },
+  method: ['m = 1/ν; K6 = 3P/(2π·m), K7 = (m−1)/2 + (m+1)·ln(y_b/y_a) − (m−1)·y_a²/(2y_b²) (Eqs. 11.55–11.56)', 'σ_T = K6·K7 / t_E² (Eq. 11.54)',
+    'K8 = 3P(m²−1)/(2π·E·m²), K9 from Eq. 11.59; Δsag = K8·K9 / t_E³ (Eq. 11.57)'],
+  notes: ['y_a is the smaller and y_b the larger contact radius, whichever side they are on.'] },
+
+{ id: 'fracture', group: 'Interface stress', title: 'Glass fracture mechanics', ref: 'Vol. 1 Sec. 11.3.2, Eqs. 11.12a–b, Table 11.2',
+  intro: 'Strength of a brittle optic with a surface flaw of known depth, and the largest flaw it can carry at a given stress.',
+  inputs: [{ mat: 'kc', src: 'kic', label: 'Material (Table 11.2)', map: { KIC: 'K' }, fc: { K: 1e6 } },
+    { h: 'Material and flaw' }, { id: 'KIC', label: 'Fracture toughness K_IC', q: 'kic', def: 0.75e6 }, { id: 'c', label: 'Flaw depth c', q: 'slen', def: 350e-6, note: 'about 3× the grit size of the last grind' },
+    { id: 'Y', label: 'Geometry factor Y', q: 'none', def: 1.12, note: '1.12 shallow surface crack; 1.77 (√π) in Eq. 11.12b' },
+    { h: 'Design' }, { id: 's', label: 'Applied tensile stress', q: 'stress', def: 6.9 * MPa }],
+  example: { label: 'the Sec. 11.3.2 ULE example', vals: { KIC: 0.7e6, c: 350e-6, Y: 1.12 }, book: [['strength', 19 * MPa, 'stress']] },
+  compute: v => OMC.fracture(v),
+  hero: r => ['Critical stress for this flaw', r.sCr, 'stress'],
+  results: (r, v) => [['Critical stress σ_cr', r.sCr, 'stress'], ['Critical flaw depth at the applied stress', r.cCr, 'slen'], ['Safety factor σ_cr / σ', r.sCr / v.s, 'none', '', v.s > r.sCr ? 'bad' : 'good']],
+  flags: (r, v) => [v.s > r.sCr ? ['The applied stress exceeds the critical stress: the flaw will grow to fracture.', false] : ['Below critical. Static fatigue still lowers the long-term strength: keep a margin (Sec. 11.3.4).', true]],
+  draw(W, H, v, r) {
+    const pts = range(1e-6, 1e-2, 60, true).map(c => [toDisp(c, 'slen'), toDisp(OMC.fracture({ ...v, c }).sCr, 'stress')]);
+    return curve(W, H, pts, { logx: true, logy: true, xl: `flaw depth (${U('slen')[0]})`, yl: `critical stress (${U('stress')[0]})`, limit: ['applied', toDisp(v.s, 'stress')], mark: [toDisp(v.c, 'slen'), toDisp(r.sCr, 'stress'), 'this flaw'] });
+  },
+  method: ['σ_cr = K_IC / (Y·√(π·c)) (Eq. 11.12a with K_I = Y·σ·√(πc))', 'c_cr = (K_IC / (Y·σ))² / π'],
+  notes: ['The ULE example in Sec. 11.3.2 (K_IC = 0.7 MPa·√m, 350 µm flaw, 19 MPa) needs Y = 1.12; Eq. 11.12b as printed corresponds to Y = √π.', 'The 6.9 MPa (1000 psi) default is the book\'s rule of thumb for tensile stress in glass (Sec. 11.4.2).'] },
+
 { id: 'window', group: 'Windows and prisms', title: 'Window under pressure', ref: 'Vol. 1 Sec. 6.5, Eqs. 6.2, 6.7, 6.9–6.11',
   intro: 'Survival thickness of a circular plane-parallel window, and the stress, bowing and wavefront error at the thickness you choose.',
   inputs: [{ mat: 'mat', label: 'Window material', cats: ['IR & crystal optics', 'Optical glass (Schott)', 'Mirror substrate'], map: { E: 'E', nu: 'nu', n: 'nd', SF: 'S', rho: 'rho' } },
@@ -370,7 +522,23 @@ const CALCS = [
     return `<path d="${path(P, X, Y)}Z" fill="var(--glass)" stroke="var(--text)" stroke-width="2"/>${t === 'cube' ? `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="var(--text)" stroke-dasharray="5 4"/>` : ''}<path d="${path(ray, X, Y)}" fill="none" stroke="var(--accent)" stroke-width="2.5"/><text x="${X(xa) + 4}" y="${H - 10}">A = ${esc(fq(v.A, 'len', 4))}</text>`;
   },
   method: ['Right-angle: V = 0.5A³; TIR edge ray I1 = asin[n·sin(45° − asin(1/n))] (Eqs. 7.14–7.19)', 'Cube V = A³ (7.20); rhomboid V = A³ + A²(B − A) (7.25); Porro V = A³ + A²D (7.29); penta V = 1.5A³ (7.52)', 'Dove (θ = I = 45°, a = 0.05A): δ = 45° − asin(sin45°/n), tA = (A + 2a)/sin δ (Eqs. 7.87–7.94)', 'Mass = V·ρ (7.19); air-equivalent thickness tA/n; focus shift tA(n − 1)/n'],
-  notes: ['Dimensions are to sharp corners. The Dove path length differs from Design Example 7.20 by 0.2% (book rounding).', 'Roof prisms, erecting systems and the rest of the 25 book types are planned for Phase 2.'] },
+  notes: ['Dimensions are to sharp corners. The Dove path length differs from Design Example 7.20 by 0.2% (book rounding).', 'Roof prisms, erecting systems and the rest of the 25 book types are not covered yet.'] },
+
+{ id: 'porro', group: 'Windows and prisms', title: 'Porro prism TIR field', ref: 'Vol. 1 Eqs. 7.1, 7.11–7.12, Design Example 7.3',
+  intro: 'Largest field a telescope can pass through unsilvered Porro prisms in its converging beam before the edge rays stop reflecting totally.',
+  inputs: [{ mat: 'gl', label: 'Prism glass', cats: ['Optical glass (Schott)', 'IR & crystal optics'], map: { n: 'nd' } },
+    { id: 'n', label: 'Refractive index', q: 'none', def: 1.62 }, { h: 'Objective' }, { id: 'EFL', label: 'Focal length', q: 'len', def: 177.8 * mm }, { id: 'EP', label: 'Entrance pupil diameter', q: 'len', def: 50 * mm }],
+  example: { label: 'Design Example 7.3', vals: { n: 1.62, EFL: 177.8 * mm, EP: 50 * mm }, book: [['half field', 3.278 * D2R, 'ang'], ['image height', 10.183 * mm, 'len']] },
+  compute: v => OMC.porroField(v),
+  hero: r => ['Largest half field with TIR', r.half, 'ang'],
+  results: r => [['Critical angle', r.Ic, 'ang'], ['Margin inside the glass 45° − I_c', r.Ip, 'ang'], ['Largest angle in air at the prism face', r.I, 'ang'], ['Largest image height', r.H, 'len'], ['f-number', r.fno, 'none']],
+  flags: r => r.H <= 0 ? [['The marginal rays alone exceed the TIR limit: silver the reflecting faces or use a higher-index glass.', false]] : [],
+  draw(W, H, v, r) {
+    const pts = range(1.45, 2.0, 55).map(n => [n, OMC.porroField({ ...v, n }).half / D2R]);
+    return curve(W, H, pts, { xl: 'refractive index', yl: 'largest half field (°)', mark: [v.n, r.half / D2R, 'this glass'] });
+  },
+  method: ['I_c = asin(1/n) (Eq. 7.1); inside the glass the ray may be tilted by I′ = 45° − I_c', 'In air: I = asin(n·sin I′) (Eq. 7.11)', 'Image height H′ = EFL·tan I − EP/2; half field = atan(H′/EFL) (Eq. 7.12)'],
+  notes: ['The marginal ray of the converging cone uses up EP/2 of the allowance, so faster objectives pass less field.'] },
 
 { id: 'plate', group: 'Windows and prisms', title: 'Plate image shift', ref: 'Vol. 1 Sec. 7.2.2, Eqs. 7.3–7.4',
   intro: 'Axial focus shift from a plane-parallel plate in a converging beam, and the sideways shift of a ray when the plate is tilted.',
@@ -411,7 +579,151 @@ const CALCS = [
     return o + `<text x="${cx}" y="${cy + s / 2 + 22}" text-anchor="middle">face ${esc(fq(v.face, 'len', 3))} square · dashed: single bond</text>`;
   },
   method: ['Q_min = W·aG·fS / J (Eq. 8.8)', 'd = √(4Q/π); n spots of total area Q: d = √(4Q/(nπ))', 'Reverse: aG = J·Q/(W·fS)'],
-  notes: ['J falls steeply with temperature: use the joint strength at the hottest operating temperature (Table 3.25).', 'Bond to one element only; do not bridge a cemented joint (Sec. 7.3.2).'] }
+  notes: ['J falls steeply with temperature: use the joint strength at the hottest operating temperature (Table 3.25).', 'Bond to one element only; do not bridge a cemented joint (Sec. 7.3.2).'] },
+
+{ id: 'clamp', group: 'Windows and prisms', title: 'Prism clamp', ref: 'Vol. 1 Eqs. 8.1–8.7, Design Examples 8.1–8.3',
+  intro: 'Size the elastomer pad, cantilevered springs or straddling springs that hold a prism against its seat under acceleration.',
+  inputs: [{ id: 'type', label: 'Clamp', type: 'select', def: 'cant', opts: [['pad', 'Resilient (elastomer) pad'], ['cant', 'Cantilevered springs'], ['strad', 'Straddling springs']] },
+    { h: 'Load' }, { id: 'm', label: 'Prism mass', q: 'mass', def: 0.267 * LB }, { id: 'aG', label: 'Acceleration', q: 'g', def: 8 }, { id: 'fs', label: 'Safety factor', q: 'none', def: 1.5 },
+    { h: 'Pad' }, { id: 'Cs', label: 'Compressive stress at that deflection', q: 'stress', def: 3.7 * PSI, show: v => v.type === 'pad', note: 'from the pad maker\'s chart' },
+    { id: 'pct', label: 'Pad deflection', q: 'pct', def: 0.2, show: v => v.type === 'pad' }, { id: 'tP', label: 'Pad thickness', q: 'len', def: 0.375 * IN, show: v => v.type === 'pad' },
+    { id: 'shape', label: 'Pad shape', type: 'select', def: 'circ', opts: [['circ', 'Disc'], ['square', 'Square'], ['ring', 'Ring']], show: v => v.type === 'pad' },
+    { id: 'ID', label: 'Ring inside diameter', q: 'len', def: 5 * mm, show: v => v.type === 'pad' && v.shape === 'ring' },
+    { h: 'Springs' }, { id: 'N', label: 'Number of springs', q: 'none', def: 3, show: v => v.type !== 'pad' }, { id: 'L', label: 'Free length L', q: 'len', def: 0.375 * IN, show: v => v.type !== 'pad', note: 'straddle: span between supports' },
+    { id: 'b', label: 'Width b', q: 'len', def: 0.25 * IN, show: v => v.type !== 'pad' }, { id: 't', label: 'Thickness t', q: 'len', def: 0.02 * IN, show: v => v.type !== 'pad' },
+    { mat: 'mt', label: 'Spring material', cats: METAL, map: { E: 'E', nu: 'nu', Sy: 'S' } },
+    { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 127.6 * GPa, show: v => v.type !== 'pad' }, { id: 'nu', label: 'Poisson ratio', q: 'none', def: 0.35, show: v => v.type !== 'pad' },
+    { id: 'Sy', label: 'Yield stress', q: 'stress', def: 1069 * MPa, show: v => v.type !== 'pad' }],
+  example: { label: 'Design Example 8.2', vals: { type: 'cant', m: 0.267 * LB, aG: 8, fs: 1.5, N: 3, L: 0.375 * IN, b: 0.25 * IN, t: 0.02 * IN, E: 18.5e6 * PSI, nu: 0.35, Sy: 155000 * PSI }, book: [['deflection', 0.0053 * IN, 'len'], ['bending stress', 24030 * PSI, 'stress']] },
+  compute(v) {
+    const P = v.m * G0 * v.aG * v.fs, N = Math.max(1, Math.round(v.N));
+    if (v.type === 'pad') return { P, ...OMC.resilientPad({ P, Cs: v.Cs, pct: v.pct, tP: v.tP, shape: v.shape, ID: v.ID }) };
+    if (v.type === 'strad') return { P, Pi: P / N, ...OMC.straddle({ Pi: P / N, L: v.L, b: v.b, t: v.t, E: v.E, nu: v.nu, Sy: v.Sy }) };
+    return { P, Pi: P / N, ...OMC.clips({ P, N, L: v.L, b: v.b, t: v.t, E: v.E, nu: v.nu, Sy: v.Sy }) };
+  },
+  hero: (r, v) => v.type === 'pad' ? [v.shape === 'square' ? 'Pad side' : v.shape === 'ring' ? 'Pad outside diameter' : 'Pad diameter', r.size, 'len'] : ['Spring deflection', r.delta, 'len'],
+  results: (r, v) => v.type === 'pad'
+    ? [['Required preload', r.P, 'force'], ['Shape factor', r.SF, 'none'], ['Loaded area', r.A, 'area'], ['Compression modulus', r.CCM, 'stress'], ['Pad compression', r.delta, 'len']]
+    : [['Required preload', r.P, 'force'], ['Load per spring', r.Pi, 'force'], ['Bending stress', r.SB, 'stress', '', r.sf < 2 ? 'bad' : 'good'], ['Safety factor on yield', r.sf, 'none'], ...(r.phi != null ? [['Bend angle at the tip', r.phi, 'ang']] : [])],
+  flags: (r, v) => v.type === 'pad' ? [['Pads creep: check the maker\'s compression set data for long storage at high temperature.', true]]
+    : r.sf < 2 ? [['Safety factor below 2: use a thicker, wider or longer spring.', false]] : [['Spring stress has a safety factor of 2 or more on yield.', true]],
+  draw(W, H, v, r) {
+    if (v.type !== 'pad') return hbars(W, H, [['Bending stress', r.SB, 1], ['Yield / 2', v.Sy / 2]], 'stress', ['yield', v.Sy]);
+    const pts = range(0.05, 0.4, 35).map(p => { const s = OMC.resilientPad({ P: r.P, Cs: v.Cs * p / v.pct, pct: p, tP: v.tP, shape: v.shape, ID: v.ID }); return [p * 100, toDisp(s.size, 'len')]; });
+    return curve(W, H, pts, { xl: 'pad deflection (%), stress scaled linearly', yl: `pad size (${U('len')[0]})`, mark: [v.pct * 100, toDisp(r.size, 'len'), 'this pad'] });
+  },
+  method: ['Preload P = W·a_G·f_S', 'Pad: shape factor SF = loaded area / free area = D/(4t) (Eq. 8.2); compression modulus CCM = C_S·(1 + 2SF²)/deflection (Eq. 8.1); Δ = P·t/(CCM·A) (Eq. 8.3), solved for the size',
+    'Cantilever: Δ = (1 − ν²)·4P·L³/(E·b·t³·N), σ = 6P·L/(b·t²·N) (Eqs. 4.24–4.25, 8.5)', 'Straddle, per spring: Δ = 0.0625·(1 − ν²)·P_i·L³/(E·b·t³), σ = 0.75·P_i·L/(b·t²) (Eqs. 8.6–8.7)'],
+  notes: ['Design Example 8.1 (Sorbothane pad) gives D_P = 0.94 in. and is reproduced by the tests; the book prints a wrong coefficient in its intermediate CCM value.',
+    'Design Example 8.3 (straddling spring) is internally inconsistent: its stress line uses t = 0.1 in. With its stated inputs these equations give about 0.49 in. deflection and 347 ksi.',
+    'The figure for the pad scales C_S in proportion to deflection; read the real value off the maker\'s chart.'] },
+
+{ id: 'selfweight', group: 'Mirrors', title: 'Self-weight sag', ref: 'Vol. 1 Eqs. 9.20–9.22, 11.1–11.3, Design Examples 9.5–9.7, 11.1',
+  intro: 'Gravity sag of a mirror or plate with its axis vertical: rim-supported disc, rim-supported rectangle, or disc on three points.',
+  inputs: [{ id: 'shape', label: 'Support', type: 'select', def: 'circ', opts: [['circ', 'Disc on its rim'], ['rect', 'Rectangle on its rim'], ['three', 'Disc on three points (0.68 R)']] },
+    { mat: 'gl', label: 'Material', cats: GLASS.concat(METAL), map: { E: 'E', nu: 'nu', rho: 'rho' } },
+    { h: 'Geometry' }, { id: 'D', label: 'Diameter', q: 'len', def: 4 * IN, show: v => v.shape !== 'rect' }, { id: 'a', label: 'Long side', q: 'len', def: 500 * mm, show: v => v.shape === 'rect' },
+    { id: 'b', label: 'Short side', q: 'len', def: 300 * mm, show: v => v.shape === 'rect' }, { id: 't', label: 'Thickness', q: 'len', def: 0.5 * IN },
+    { h: 'Material and load' }, { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 58.1 * GPa }, { id: 'nu', label: 'Poisson ratio', q: 'none', def: 0.22 }, { id: 'rho', label: 'Density', q: 'dens', def: 3460 },
+    { id: 'aG', label: 'Acceleration', q: 'g', def: 1 }, { id: 'allow', label: 'Allowable sag', q: 'slen', def: 0.0316e-6, note: 'λ/20 at 633 nm' }],
+  example: { label: 'Design Example 11.1', vals: { shape: 'circ', D: 4 * IN, t: 0.5 * IN, E: 8.42e6 * PSI, nu: 0.22, rho: 0.125 * 27679.9, aG: 1 }, book: [['sag', 7.25e-7 * IN, 'slen']] },
+  compute: v => ({ ...OMC.selfWeight(v), tReq: OMC.selfWeightThickness(v, v.allow) }),
+  hero: r => ['Self-weight sag', r.dy, 'slen'],
+  results: (r, v) => [['Sag', r.dy, 'slen', '', r.dy > v.allow ? 'bad' : 'good'], ['Sag in waves at 633 nm', r.dy / 632.8e-9, 'waves'], ['Thickness for the allowable sag', r.tReq, 'len'], ['Mass', r.mass, 'mass'],
+    ['Aspect ratio', (v.shape === 'rect' ? Math.max(v.a, v.b) : v.D) / v.t, 'none']],
+  flags: (r, v) => [r.dy > v.allow ? ['Sag exceeds the allowable: thicken the plate, use a stiffer or lighter material, or support it at more points.', false] : ['Sag is within the allowable.', true]],
+  draw(W, H, v, r) {
+    const pts = range(v.t * 0.3, v.t * 3, 50).map(t => [toDisp(t, 'len'), toDisp(OMC.selfWeight({ ...v, t }).dy, 'slen')]);
+    return curve(W, H, pts, { logy: true, xl: `thickness (${U('len')[0]})`, yl: `sag (${U('slen')[0]})`, limit: ['allowable', toDisp(v.allow, 'slen')], mark: [toDisp(v.t, 'len'), toDisp(r.dy, 'slen'), 'this plate'] });
+  },
+  method: ['Disc on rim: Δy = 3w·r⁴·(5 + ν)(1 − ν) / (16·E·t²), w = ρ·g·a_G (Eqs. 11.1–11.2; Roark)', 'Rectangle on rim: Δy = 0.1442·q·b⁴ / [E·t³·(1 + 2.21ξ³)], q = w·t, ξ = b/a (Eq. 9.21)',
+    'Three points at 68 % of the radius: Δy = 0.343·w·r⁴·(1 − ν²) / (E·t²) (Eq. 9.22)', 'Every case scales as 1/t², so t_req = t·√(Δy/allowable) (Eq. 11.3)'],
+  notes: ['Design Examples 9.5–9.7 are also reproduced by the tests, with two book slips: Eq. 9.20 prints 5m + 2 where Roark has 5m + 1, and Design Example 9.6 uses t = 3.333 in. in its arithmetic.', 'Thin-plate theory: for aspect ratios below about 6 shear adds sag that these equations miss.'] },
+
+{ id: 'footprint', group: 'Mirrors', title: 'Beam footprint on a mirror', ref: 'Vol. 1 Eqs. 9.6–9.11, Design Example 9.2',
+  intro: 'Size and offset of the elliptical beam print on a tilted flat mirror, for a diverging or collimated beam.',
+  inputs: [{ id: 'D', label: 'Beam diameter at the reference plane', q: 'len', def: 2 * IN }, { id: 'L', label: 'Distance to the mirror', q: 'len', def: 2 * IN },
+    { id: 'alpha', label: 'Beam half divergence α', q: 'ang', def: 0.6 * D2R }, { id: 'theta', label: 'Mirror angle to the axis θ', q: 'ang', def: 30 * D2R, note: '45° for a 90° fold' }],
+  example: { label: 'Design Example 9.2', vals: { D: 2 * IN, L: 2 * IN, alpha: 0.6 * D2R, theta: 30 * D2R }, book: [['major axis', 4.086 * IN, 'len'], ['minor axis', 2.042 * IN, 'len'], ['offset', 0.037 * IN, 'len']] },
+  compute: v => v.theta <= v.alpha ? { error: 'The mirror angle must be larger than the beam divergence.' } : OMC.footprint(v),
+  hero: r => ['Major axis of the footprint', r.A, 'len'],
+  results: r => [['Beam width at the mirror W', r.W, 'len'], ['Minor axis B', r.B, 'len'], ['Axis to the far end E', r.E, 'len'], ['Axis to the near end F', r.F, 'len'], ['Ellipse centre offset from the axis G', r.G, 'len']],
+  flags: () => [['Add a margin for mounting and figure roll-off at the edge before choosing the mirror size.', true]],
+  draw(W, H, v, r) {
+    const k = Math.min((W - 60) / r.A, (H - 90) / r.B), cx = W / 2, cy = H / 2 - 10, xa = cx - r.A / 2 * k + r.F * k;
+    return `<ellipse cx="${cx}" cy="${cy}" rx="${r.A / 2 * k}" ry="${r.B / 2 * k}" fill="var(--glass)" stroke="var(--text)" stroke-width="2"/>` +
+      `<line x1="${cx - r.A / 2 * k}" x2="${cx + r.A / 2 * k}" y1="${cy}" y2="${cy}" stroke="var(--text-3)" stroke-dasharray="6 4"/>` +
+      `<circle cx="${cx}" cy="${cy}" r="3" fill="var(--text)"/><path d="M${xa - 8},${cy - 8}L${xa + 8},${cy + 8}M${xa - 8},${cy + 8}L${xa + 8},${cy - 8}" stroke="var(--accent)" stroke-width="3"/>` +
+      `<text x="${xa}" y="${cy - 14}" text-anchor="middle" fill="var(--accent)">beam axis</text><text x="${cx}" y="${cy + r.B / 2 * k + 26}" text-anchor="middle">${esc(fq(r.A, 'len', 4))} × ${esc(fq(r.B, 'len', 4))}</text>`;
+  },
+  method: ['W = D + 2L·tan α (Eq. 9.6)', 'E = W·cos α / [2 sin(θ − α)], F = W·cos α / [2 sin(θ + α)] (Eqs. 9.7–9.8)', 'A = E + F, G = A/2 − F (Eqs. 9.9–9.10); B = A·W / √(A² − 4G²) (Eq. 9.11)'],
+  notes: ['With α = 0 the print is W/sin θ long and W wide, centred on the axis.'] },
+
+{ id: 'strut', group: 'Flexures', title: 'Strut stiffness', ref: 'Vol. 1 Eqs. 10.1–10.5, Design Examples 10.2–10.4',
+  intro: 'Axial and lateral stiffness of a plain rod, a stepped rod, or a rod with thin blade flexures at its ends.',
+  inputs: [{ id: 'type', label: 'Strut', type: 'select', def: 'rod', opts: [['rod', 'Plain rod'], ['stepped', 'Stepped rod (1:5:1)'], ['blade', 'Blade-flexure ends (1:5:1)']] },
+    { mat: 'mt', label: 'Material', cats: METAL, map: { E: 'E' } },
+    { h: 'Geometry' }, { id: 'L', label: 'Length', q: 'len', def: 50 * mm }, { id: 'd', label: 'End diameter d', q: 'len', def: 2 * mm, note: 'rod diameter for a plain rod' },
+    { id: 'Dc', label: 'Centre diameter', q: 'len', def: 10 * mm, show: v => v.type !== 'rod' }, { id: 'bw', label: 'Blade width', q: 'len', def: 6 * mm, show: v => v.type === 'blade', note: 'blade area = end-rod area' },
+    { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 70 * GPa }],
+  example: { label: 'Design Example 10.2', vals: { type: 'rod', L: 50 * mm, d: 2 * mm, E: 70 * GPa }, book: [['tensile stiffness', 4.399e6, 'stiff'], ['bending stiffness', 1.32e3, 'stiff']] },
+  compute: v => OMC.strut(v),
+  hero: r => ['Axial stiffness', r.Ct, 'stiff'],
+  results: r => [['Lateral (bending) stiffness, end loaded', r.Cb, 'stiff'], ['Axial / lateral ratio', r.ratio, 'none'], ...(r.h != null ? [['Blade thickness', r.h, 'len']] : [])],
+  flags: r => [[r.ratio > 1000 ? 'Good decoupling: the strut constrains one direction only.' : 'Axial and lateral stiffness are close: the strut constrains more than one direction.', r.ratio > 1000]],
+  draw(W, H, v, r) {
+    const e = v.type === 'blade' ? r.h : v.d, segs = v.type === 'rod' ? [[0, v.L, v.d]] : [[0, v.L / 7, e], [v.L / 7, 6 * v.L / 7, v.Dc], [6 * v.L / 7, v.L, e]];
+    const sx = (W - 80) / v.L, maxd = Math.max(...segs.map(s => s[2])), sy = Math.min(sx, (H - 90) / maxd), cy = H / 2 - 10, x0 = 40;
+    let s = `<rect x="${x0 - 14}" y="${cy - maxd * sy / 2 - 16}" width="14" height="${maxd * sy + 32}" fill="var(--text-3)"/>`;
+    for (const [a, b, d] of segs) s += `<rect x="${x0 + a * sx}" y="${cy - d * sy / 2}" width="${(b - a) * sx}" height="${Math.max(1.5, d * sy)}" fill="var(--glass)" stroke="var(--text)" stroke-width="2"/>`;
+    return s + `<text x="${W / 2}" y="${H - 14}" text-anchor="middle">L = ${esc(fq(v.L, 'len', 4))}${sy < sx * 0.99 ? ` · heights ×${nf(sx / sy, 2)} smaller than drawn` : ''}</text>`;
+  },
+  method: ['Axial: C_t = 1 / Σ(L_i / (E·A_i)) (Eqs. 10.1, 10.5)', 'Lateral: tip load on a cantilever, δ = ∫(L − x)² / (E·I(x)) dx over the sections; plain rod C_b = 3E·I/L³ (Eq. 10.2a)', 'Blade ends: thickness h = (πd²/4)/b_w, bending about the thin axis'],
+  notes: ['Design Examples 10.3 and 10.4 approximate the bending of the stepped strut with a (7/6)³ factor, and 10.4 has a typo in h; this calculator integrates the sections exactly.'] },
+
+{ id: 'hinge', group: 'Flexures', title: 'Two-hole flexure hinge', ref: 'Vol. 1 Eqs. 10.12–10.19, Design Example 10.5',
+  intro: 'Stiffness, torque and stress of an elastic hinge cut by two drilled holes that leave a thin bridge between them.',
+  inputs: [{ mat: 'mt', label: 'Material', cats: METAL, map: { E: 'E', Sy: 'S' } },
+    { h: 'Geometry' }, { id: 'D1', label: 'Hole diameter D1', q: 'len', def: 10 * mm }, { id: 'D2', label: 'Hole diameter D2', q: 'len', def: 10 * mm },
+    { id: 'h', label: 'Bridge thickness h', q: 'len', def: 0.4 * mm }, { id: 't', label: 'Hinge width (plate thickness)', q: 'len', def: 50 * mm },
+    { h: 'Material and motion' }, { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 70 * GPa }, { id: 'Sy', label: 'Yield stress', q: 'stress', def: 276 * MPa }, { id: 'psi', label: 'Rotation ψ', q: 'ang', def: 1 * D2R }],
+  example: { label: 'Design Example 10.5', vals: { D1: 10 * mm, D2: 10 * mm, h: 0.4 * mm, t: 50 * mm, E: 70 * GPa, Sy: 276 * MPa, psi: 1 * D2R }, book: [['torque', 0.183, 'torque'], ['stress', 142 * MPa, 'stress'], ['C_X', 3.4e8, 'stiff']] },
+  compute: v => OMC.cls(v),
+  hero: r => ['Torque for the rotation', r.T, 'torque'],
+  results: (r, v) => [['Bending stress at the rotation', r.s, 'stress', '', r.s > v.Sy ? 'bad' : 'good'], ['Largest rotation before yield', v.psi * v.Sy / r.s, 'ang'], ['Rotational stiffness k_ψ', r.kpsi, 'rstiff'],
+    ['Axial stiffness C_x', r.Cx, 'stiff'], ['Shear stiffness C_z', r.Cz, 'stiff'], ['Rotational stiffness about x', r.ktheta, 'rstiff'], ['Rotational stiffness about z', r.kphi, 'rstiff']],
+  flags: (r, v) => [r.s > v.Sy ? ['The hinge yields at this rotation: use a thinner bridge or larger holes.', false] : ['Below yield. For many cycles keep the stress under the fatigue limit, not the yield.', true]],
+  draw(W, H, v, r) {
+    const R1 = v.D1 / 2, R2 = v.D2 / 2, span = v.D1 + v.D2 + v.h, Hh = Math.max(v.D1, v.D2) * 1.5, k = Math.min((W - 60) / (span * 1.3), (H - 60) / Hh), cx = W / 2, cy = H / 2 - 8;
+    return `<rect x="${cx - span * 0.65 * k}" y="${cy - Hh / 2 * k}" width="${span * 1.3 * k}" height="${Hh * k}" fill="var(--surface-2)" stroke="var(--text)" stroke-width="2"/>` +
+      `<circle cx="${cx - (v.h / 2 + R1) * k}" cy="${cy}" r="${R1 * k}" fill="var(--surface)" stroke="var(--text)" stroke-width="2"/><circle cx="${cx + (v.h / 2 + R2) * k}" cy="${cy}" r="${R2 * k}" fill="var(--surface)" stroke="var(--text)" stroke-width="2"/>` +
+      `<rect x="${cx - Math.max(1.5, v.h * k / 2)}" y="${cy - Math.min(R1, R2) * 0.35 * k}" width="${Math.max(3, v.h * k)}" height="${Math.min(R1, R2) * 0.7 * k}" fill="var(--accent)"/>` +
+      `<text x="${cx}" y="${cy + Hh / 2 * k + 20}" text-anchor="middle">bridge h = ${esc(fq(v.h, 'len', 3))}</text>`;
+  },
+  method: ['D = 2/(1/D1 + 1/D2), r = √(h/D)', 'C_x = 0.48·r·E·t (Eq. 10.13); C_z = 0.56·r·E·t / (1.2 + D/h) (Eq. 10.14)', 'k_ψ = 0.093·r·E·t·h², T = k_ψ·ψ (Eqs. 10.15–10.16); σ = 0.58·ψ·E·r (Eq. 10.17)', 'k_θ = C_x·t²/12, k_φ = C_z·t²/12 (Eqs. 10.18–10.19)'],
+  notes: ['Equations from Design Example 10.5; they assume h much smaller than D.'] },
+
+{ id: 'leaf', group: 'Flexures', title: 'Leaf and folded leaf spring', ref: 'Vol. 1 Eqs. 10.6–10.11, 10.21–10.27, Design Example 10.6',
+  intro: 'In-plane stiffness of a leaf spring including shear, its stresses under load, and the folded-leaf alternative to a strut.',
+  inputs: [{ mat: 'mt', label: 'Material', cats: METAL, map: { E: 'E', nu: 'nu', Sy: 'S' } },
+    { h: 'Leaf' }, { id: 'L', label: 'Length L (along the load)', q: 'len', def: 20 * mm }, { id: 'b', label: 'Width b (in the stiff plane)', q: 'len', def: 40 * mm }, { id: 't', label: 'Thickness t', q: 'len', def: 0.5 * mm },
+    { h: 'Material and load' }, { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 70 * GPa }, { id: 'nu', label: 'Poisson ratio', q: 'none', def: 0.33 }, { id: 'Sy', label: 'Yield stress', q: 'stress', def: 276 * MPa },
+    { id: 'F', label: 'In-plane force', q: 'force', def: 100 }],
+  example: { label: 'Design Example 10.6', vals: { L: 20 * mm, b: 40 * mm, t: 0.5 * mm, E: 70 * GPa, nu: 0.3 }, book: [['area ratio for b = 2L', 3.6, 'none']] },
+  compute: v => OMC.leaf(v),
+  hero: r => ['In-plane stiffness (bending + shear)', r.Cs, 'stiff'],
+  results: (r, v) => [['Axial stiffness along L', r.Ct, 'stiff'], ['Folded leaf in-plane stiffness', r.Cf, 'stiff'], ['Out-of-plane stiffness', r.Cout, 'stiff'],
+    ['Bending share of the in-plane compliance', r.bendShare, 'pct'], ['Length where bending equals shear', r.Lcrit, 'len'],
+    ['Shear stress at the force', r.tau, 'stress'], ['In-plane bending stress at the force', r.sigma, 'stress', '', r.sigma > v.Sy ? 'bad' : 'good'],
+    ['Bending stress if the force acts out of plane', r.sigmaOut, 'stress', '', r.sigmaOut > v.Sy ? 'bad' : ''], ['Strut / folded leaf material ratio for equal stiffness', r.areaRatio, 'none']],
+  flags: (r, v) => [r.sigma > v.Sy ? ['The in-plane bending stress exceeds yield at this force.', false] : [v.L < r.Lcrit ? 'Short leaf: shear dominates the in-plane compliance, so plain beam formulas overestimate the stiffness.' : 'Bending dominates the in-plane compliance.', true]],
+  draw(W, H, v, r) {
+    const pts = range(0.1, 5, 60).map(q => [q, OMC.leaf({ ...v, L: q * v.b }).bendShare * 100]);
+    return curve(W, H, pts, { xl: 'length / width L/b', yl: 'bending share of compliance (%)', mark: [v.L / v.b, r.bendShare * 100, 'this leaf'] });
+  },
+  method: ['Bending f_b = L³/(3E·I), I = t·b³/12; shear f_s = L/(G·b·t) (Eqs. 10.6–10.7); C = 1/(f_b + f_s)', 'Bending equals shear at L = b·√((1 + ν)/2) (Eq. 10.9)',
+    'τ = F/(b·t), σ = 6F·L/(t·b²) (Eqs. 10.10–10.11)', 'Folded leaf: two leaves in series, C_f = 1/(2(f_b + f_s)) (Eq. 10.21); material ratio 8(L/b)²·[2(L/b)² + 1 + ν] (Eq. 10.26)'],
+  notes: ['Design Example 10.6 finds that a folded leaf with b = 2L needs 3.6 times the material of a strut of equal stiffness.'] }
 ];
 
 /* ---------- state ---------- */

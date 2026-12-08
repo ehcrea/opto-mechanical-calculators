@@ -111,6 +111,99 @@ check('T 11.11', 'A_G truncated (in2)', r.AG / IN ** 2, 1.6081, 0.001);
 check('T 11.11', 'C_G (in/lb)', r.CG * LBF / IN, 2.6575e-8, 0.002);
 check('T 11.11', 'K3, bulk effects (lb/degF)', r.K3 / LBF / 1.8, -29.1636, 0.003);
 
+/* ---------- Phase 2 ---------- */
+// DE 4.10 flange retainer, Ti6Al4V
+r = C.flange({ P: 120 * LBF, a: 7.885 * IN, b: 7.750 * IN, E: 1.65e7 * PSI, nu: 0.34, Sy: 120000 * PSI, fs: 2, t: 0 });
+check('DE 4.10', 'K_C', r.KC, 0.0164, 0.01);
+check('DE 4.10', 'flange thickness (in)', r.tmin / IN, 0.0057, 0.01);
+check('DE 4.10', 'K_A (in4/lb)', r.KA * LBF / IN ** 4, 1.0556e-11, 0.002);
+check('DE 4.10', 'K_B (in4/lb)', r.KB * LBF / IN ** 4, 1.8321e-13, 0.002);
+check('DE 4.10', 'flange deflection (in)', r.delta / IN, 0.0067, 0.02);
+
+// DE 4.11 three titanium spring clips
+r = C.clips({ P: 1.9 * LBF, N: 3, L: 0.313 * IN, b: 0.2 * IN, t: 0.01 * IN, E: 16.5e6 * PSI, nu: 0.34, Sy: 120000 * PSI });
+check('DE 4.11', 'clip deflection (in)', r.delta / IN, 0.021, 0.01);
+check('DE 4.11', 'clip bending stress (psi)', r.SB / PSI, 59375, 0.002);
+check('DE 4.11', 'safety factor', r.sf, 2.0, 0.02);
+
+// DE 5.1 spacer between two lenses
+r = C.spacer({ t: 0.196 * IN, RJ: -2.944 * IN, yJ: 0.96 * IN, RK: 2.72 * IN, yK: 0.864 * IN });
+check('DE 5.1', 'sag S_J (in)', r.SJ / IN, -0.161, 0.005);
+check('DE 5.1', 'sag S_K (in)', r.SK / IN, 0.141, 0.005);
+check('DE 5.1', 'spacer length (in)', r.L / IN, 0.498, 0.002);
+
+// DE 7.3 Porro prism TIR field
+r = C.porroField({ n: 1.62, EFL: 177.8e-3, EP: 50e-3 });
+check('DE 7.3', 'critical angle I_C (deg)', r.Ic / C.D2R, 38.118, 0.001);
+check('DE 7.3', 'image height H\' (mm)', r.H * 1e3, 10.183, 0.003);
+check('DE 7.3', 'half field (deg)', r.half / C.D2R, 3.278, 0.003);
+
+// DE 8.1 Sorbothane pad, 30 durometer, 20 % deflection (book prints the CCM coefficient wrongly but its D_P is right)
+r = C.resilientPad({ P: 0.459 * 1.5 * 6.7 * LBF, Cs: 3.7 * PSI, pct: 0.2, tP: 0.375 * IN, shape: 'circ' });
+check('DE 8.1', 'pad diameter (in)', r.size / IN, 0.940, 0.01);
+
+// DE 8.2 three BeCu cantilevered springs on a pentaprism
+r = C.clips({ P: 0.267 * 8 * 1.5 * LBF, N: 3, L: 0.375 * IN, b: 0.25 * IN, t: 0.02 * IN, E: 18.5e6 * PSI, nu: 0.35, Sy: 155000 * PSI });
+check('DE 8.2', 'spring deflection (in)', r.delta / IN, 0.0053, 0.01);
+check('DE 8.2', 'bending stress (psi)', r.SB / PSI, 24030, 0.001);
+check('DE 8.2', 'spring bend angle (deg)', r.phi / C.D2R, 1.225, 0.002);
+
+// DE 9.2 beam print on a mirror tilted 30 deg
+r = C.footprint({ D: 2 * IN, L: 2 * IN, alpha: 0.6 * C.D2R, theta: 30 * C.D2R });
+check('DE 9.2', 'W (in)', r.W / IN, 2.042, 0.001);
+check('DE 9.2', 'major axis A (in)', r.A / IN, 4.086, 0.001);
+check('DE 9.2', 'offset G (in)', r.G / IN, 0.037, 0.05);
+check('DE 9.2', 'minor axis B (in)', r.B / IN, 2.042, 0.001);
+r = C.footprint({ D: 2 * IN, L: 2 * IN, alpha: 0, theta: 30 * C.D2R });
+check('DE 9.2', 'collimated: major axis (in)', r.A / IN, 4.0, 0.001);
+
+// DE 9.5-9.7 gravity sag of axis-vertical mirrors (lb/in3 is a weight density: rho = 0.0796 lb/in3 * 27679.9)
+const FS = { E: 10.6e6 * PSI, nu: 0.17, rho: 0.0796 * LBIN3, aG: 1 };
+r = C.selfWeight({ ...FS, shape: 'circ', D: 20 * IN, t: 4 * IN });
+check('DE 9.5', 'circular rim support (in); book has 5m+2', r.dy / IN, 3.90e-6, 0.035);
+r = C.selfWeight({ ...FS, shape: 'rect', a: 20 * IN, b: 12.5 * IN, t: 4 * IN });
+// The book's arithmetic uses t = 3.333 in. in E*t^3 although t = 4 in.; rescale its result to t = 4 in.
+check('DE 9.6', 'rectangular rim support (in), t = 4 in.', r.dy / IN, 1.85e-6 * (3.333 / 4) ** 3, 0.005);
+r = C.selfWeight({ ...FS, E: 9.8e6 * PSI, shape: 'three', D: 20 * IN, t: 4 * IN });
+check('DE 9.7', 'three points at 0.68 R (in)', r.dy / IN, 1.7e-6, 0.01);
+
+// DE 10.2-10.6 struts and flexures
+r = C.strut({ type: 'rod', L: 50e-3, d: 2e-3, E: 70e9 });
+check('DE 10.2', 'bending stiffness (N/m)', r.Cb, 1.32e3, 0.002);
+check('DE 10.2', 'tensile stiffness (N/m)', r.Ct, 4.399e6, 0.001);
+r = C.strut({ type: 'stepped', L: 50e-3, d: 2e-3, Dc: 10e-3, E: 70e9 });
+check('DE 10.3', 'tensile stiffness, stepped strut (N/m)', r.Ct, 1.40e7, 0.005);
+r = C.cls({ D1: 10e-3, D2: 10e-3, h: 0.4e-3, t: 50e-3, E: 70e9, psi: C.D2R });
+check('DE 10.5', 'torque for 1 deg (N m)', r.T, 0.183, 0.005);
+check('DE 10.5', 'hinge bending stress (MPa)', r.s / 1e6, 142, 0.005);
+check('DE 10.5', 'tensile stiffness C_X (N/m)', r.Cx, 3.4e8, 0.02);
+check('DE 10.6', 'folded leaf / strut area ratio, b = 2L', C.leaf({ L: 1, b: 2, t: 0.01, E: 70e9, nu: 0.3, F: 0 }).areaRatio, 3.6, 0.001);
+
+// DE 11.1 self-weight of an F5 plate (Eq. 11.2) and the Eq. 11.3 inverse
+r = C.selfWeight({ shape: 'circ', D: 4 * IN, t: 0.5 * IN, E: 8.42e6 * PSI, nu: 0.22, rho: 0.125 * LBIN3, aG: 1 });
+check('DE 11.1', 'rim-supported plate sag (in)', r.dy / IN, 7.25e-7, 0.002);
+check('Eq 11.3', 'thickness for that sag (in)', C.selfWeightThickness({ shape: 'circ', D: 4 * IN, t: 0.5 * IN, E: 8.42e6 * PSI, nu: 0.22, rho: 0.125 * LBIN3, aG: 1 }, r.dy) / IN, 0.5, 1e-9);
+
+// DE 11.3 spherical pads on N-BK7, DE 11.4 cylindrical pad on a flat prism face
+const PAD = { P: 5.4 * LBF, N: 3, Rp: 20 * IN, EG: 1.2e7 * PSI, nuG: 0.206, EM: 9.9e6 * PSI, nuM: 0.332 };
+check('DE 11.3', 'convex: peak tensile (psi)', C.padStress({ ...PAD, pad: 'sph', surf: 'convex', R: 16 * IN }).st / PSI, 1048, 0.003);
+check('DE 11.3', 'concave: peak tensile (psi)', C.padStress({ ...PAD, pad: 'sph', surf: 'concave', R: 16 * IN }).st / PSI, 243.4, 0.005);
+check('DE 11.3', 'flat: peak tensile (psi)', C.padStress({ ...PAD, pad: 'sph', surf: 'flat', R: 0 }).st / PSI, 610.0, 0.003);
+r = C.padStress({ pad: 'cyl', surf: 'flat', R: 0, Rp: 12 * IN, P: 4.167 * LBF, N: 1, b: 0.125 * IN, EG: 1.2e7 * PSI, nuG: 0.206, EM: 9.9e6 * PSI, nuM: 0.332 });
+check('DE 11.4', 'peak compressive (psi)', r.sc / PSI, 2284, 0.003);
+check('DE 11.4', 'contact width (in)', r.width / IN, 0.0186, 0.005);
+check('DE 11.4', 'average compressive (psi), book rounds the area', r.sAvg / PSI, 1812.7, 0.015);
+
+// DE 11.8 / 11.9 fused silica mirror held at 9.50 and 9.88 in
+r = C.offsetBend({ P: 2000 * LBF, y1: 9.5 * IN, y2: 9.88 * IN, tE: 2.5 * IN, E: 1.06e7 * PSI, nu: 0.17 });
+check('DE 11.8', 'K7', r.K7, 0.454, 0.005);
+check('DE 11.8', 'tensile stress (psi)', r.sT / PSI, 11.793, 0.005);
+check('DE 11.9', 'K9 (in2)', r.K9 / IN ** 2, 6.437, 0.01);
+check('DE 11.9', 'sag change (in)', r.dSag / IN, 3.604e-5, 0.01);
+
+// Sec. 11.3.2 text: ULE, K_IC = 0.7 MPa m^1/2, 350 um flaw -> about 19 MPa with a surface-crack factor of 1.12
+check('11.3.2', 'ULE strength, 350 um flaw (MPa)', C.fracture({ KIC: 0.7e6, c: 350e-6, Y: 1.12 }).sCr / 1e6, 19, 0.02);
+
 console.log(rows.join('\n'));
 console.log(`\n${pass} passed, ${fail} failed`);
 if (typeof process !== 'undefined') process.exitCode = fail ? 1 : 0;

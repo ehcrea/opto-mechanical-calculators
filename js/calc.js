@@ -205,6 +205,185 @@ function merit(mt) {
   };
 }
 
+/* ===================== Phase 2 ===================== */
+
+/* C4. Continuous flange retainer (Eqs. 4.19-4.23): a = outer and b = inner radius of the cantilevered annulus.
+   t = 0 designs the thickness for the safety factor; otherwise the given thickness is checked. */
+function flange({ P, a, b, E, nu, Sy, fs, t }) {
+  if (!(a > b && b > 0)) return { error: 'The outer radius a must be larger than the inner radius b.' };
+  const m = 1 / nu, L = Math.log(a / b), a2 = a * a, b2 = b * b;
+  const KA = 3 * (m * m - 1) * (a2 * a2 - b2 * b2 - 4 * a2 * b2 * L) / (4 * Math.PI * m * m * E * a2);   // Eq. 4.20
+  const KB = 3 * (m * m - 1) * (m + 1) * (2 * L + b2 / a2 - 1) * (b2 * b2 + 2 * a2 * b2 * L - a2 * b2)
+    / (4 * Math.PI * m * m * E * (b2 * (m + 1) + a2 * (m - 1)));                                         // Eq. 4.21
+  const KC = 3 / (2 * Math.PI) * (1 - (2 * m * b2 - 2 * b2 * (m + 1) * L) / (a2 * (m - 1) + b2 * (m + 1))); // Eq. 4.23
+  const tmin = Math.sqrt(fs * KC * P / Sy);                                                              // Eq. 4.22
+  const tt = t > 0 ? t : tmin;
+  const delta = (KA - KB) * P / tt ** 3;                                                                 // Eq. 4.19
+  const SB = KC * P / (tt * tt);
+  return { KA, KB, KC, tmin, t: tt, delta, SB, sf: Sy / SB, k: P / delta };
+}
+
+/* C5 / I1. N cantilevered spring clips (Eqs. 4.24, 4.25, 8.5). P = total preload. */
+function clips({ P, N, L, b, t, E, nu, Sy }) {
+  const delta = (1 - nu * nu) * 4 * P * L ** 3 / (E * b * t ** 3 * N);   // Eq. 4.24
+  const SB = 6 * P * L / (b * t * t * N);                               // Eq. 4.25
+  const phi = (1 - nu * nu) * 6 * L * L * P / (E * b * t ** 3 * N);     // Eq. 8.5 (radians)
+  return { delta, SB, sf: Sy / SB, phi, k: P / delta };
+}
+
+/* Straddling spring (Eqs. 8.6, 8.7): a spring held at both ends and loaded at its centre. Pi = preload per spring. */
+function straddle({ Pi, L, b, t, E, nu, Sy }) {
+  const delta = 0.0625 * (1 - nu * nu) * Pi * L ** 3 / (E * b * t ** 3); // Eq. 8.6
+  const SB = 0.75 * Pi * L / (b * t * t);                                // Eq. 8.7
+  return { delta, SB, sf: Sy / SB };
+}
+
+/* Resilient (elastomer) pad that is compressed to preload a prism (Eqs. 8.1-8.4).
+   Cs = compressive stress for the chosen durometer and deflection (manufacturer chart), pct = deflection as a fraction of tP.
+   Solves the pad size (diameter, square side or ring OD) that compresses by pct under the preload. */
+function resilientPad({ P, Cs, pct, tP, shape, ID }) {
+  const delta0 = pct * tP;
+  const f = s => {
+    const SF = shape === 'ring' ? (s - ID) / (4 * tP) : s / (4 * tP);                        // Eq. 8.2
+    const A = shape === 'square' ? s * s : shape === 'ring' ? Math.PI / 4 * (s * s - ID * ID) : Math.PI * s * s / 4; // Eq. 8.4
+    const CCM = Cs * (1 + 2 * SF * SF) / pct;                                                 // Eq. 8.1 (100·Cs/percent)
+    return { SF, A, CCM, delta: P * tP / (CCM * A) };                                          // Eq. 8.3
+  };
+  let lo = shape === 'ring' ? ID * (1 + 1e-9) + 1e-9 : 1e-6, hi = 10;
+  if (f(hi).delta > delta0) return { error: 'The pad would have to be larger than 10 m: check the inputs.' };
+  for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2; f(mid).delta > delta0 ? lo = mid : hi = mid; }
+  const s = (lo + hi) / 2;
+  return { size: s, ...f(s), delta0 };
+}
+
+/* C8. Axial length of a spacer or shoulder between two lenses (Eqs. 5.1-5.3).
+   Optical sign convention: a radius is positive when its centre lies to the right. RJ = rear surface of the first lens,
+   RK = front surface of the second, t = axial air space between their vertices. */
+function spacer({ t, RJ, yJ, RK, yK }) {
+  if ((RJ && Math.abs(RJ) < yJ) || (RK && Math.abs(RK) < yK)) return { error: 'A contact height is larger than its surface radius.' };
+  const SJ = sag(RJ, yJ), SK = sag(RK, yK);
+  return { SJ, SK, L: t + SK - SJ };
+}
+
+/* D2. Spherical (point) and cylindrical (short-line) pad contacts on an optical surface (Eqs. 11.32-11.42).
+   surf: 'convex' | 'concave' | 'flat'; R = optic surface radius, Rp = pad radius, N pads share P, b = cylinder length. */
+function padStress({ pad, surf, R, Rp, P, N, b, EG, nuG, EM, nuM }) {
+  const D1 = 2 * Math.abs(R), D2 = 2 * Rp, Pi = P / N;
+  let K1 = surf === 'flat' || !R ? 1 / D2 : surf === 'convex' ? (D1 + D2) / (D1 * D2) : (D1 - D2) / (D1 * D2); // Eq. 11.37a-c
+  const flatterPad = surf === 'concave' && K1 <= 0;
+  K1 = Math.abs(K1);
+  const K2 = (1 - nuG * nuG) / EG + (1 - nuM * nuM) / EM;                                  // Eq. 11.38
+  const ratio = (1 - 2 * nuG) / 3;                                                          // Eq. 11.32
+  if (pad === 'sph') {
+    const sc = 0.918 * Math.cbrt(K1 * K1 * Pi / (K2 * K2));                                // Eq. 11.39
+    const rc = 0.721 * Math.cbrt(Pi * K2 / K1);                                             // Eq. 11.35
+    const sAvg = Pi / (Math.PI * rc * rc);                                                  // Eq. 11.36
+    return { Pi, K1, K2, sc, st: ratio * sc, rc, width: 2 * rc, sAvg, stAvg: ratio * sAvg, flatterPad };
+  }
+  const p = Pi / b;
+  const sc = 0.798 * Math.sqrt(p * K1 / K2);                                                // Eq. 11.40
+  const dy = 1.6 * Math.sqrt(K2 * p / K1);                                                  // Eq. 11.41
+  const sAvg = Pi / (b * dy);                                                               // Eq. 11.42
+  return { Pi, p, K1, K2, sc, st: ratio * sc, width: dy, sAvg, stAvg: ratio * sAvg, flatterPad };
+}
+
+/* D3. Bending of a plate-like optic held at unequal radii on its two sides (Eqs. 11.54-11.59). */
+function offsetBend({ P, y1, y2, tE, E, nu }) {
+  const m = 1 / nu, ya = Math.min(y1, y2), yb = Math.max(y1, y2);
+  const K6 = 3 * P / (2 * Math.PI * m);                                                               // Eq. 11.55
+  const K7 = 0.5 * (m - 1) + (m + 1) * Math.log(yb / ya) - (m - 1) * ya * ya / (2 * yb * yb);        // Eq. 11.56
+  const K8 = 3 * P * (m * m - 1) / (2 * Math.PI * E * m * m);                                         // Eq. 11.58
+  const K9 = ((3 * m + 1) * yb * yb - (m - 1) * ya * ya) / (2 * (m + 1)) - ya * ya * (Math.log(yb / ya) + 1); // Eq. 11.59
+  return { K6, K7, K8, K9, sT: K6 * K7 / (tE * tE), dSag: K8 * K9 / tE ** 3 };                          // Eqs. 11.54, 11.57
+}
+
+/* E2. Fracture mechanics (Eqs. 11.12a, b): critical stress for a flaw of depth c, and critical flaw for a stress.
+   Y is the crack geometry factor: √π in Eq. 11.12b; 1.12 for a shallow surface crack. */
+function fracture({ KIC, c, Y, s }) {
+  const sCr = KIC / (Y * Math.sqrt(Math.PI * c));
+  const cCr = s > 0 ? (KIC / (Y * s)) ** 2 / Math.PI : null;
+  return { sCr, cCr };
+}
+
+/* F1-F3. Self-weight sag of a plate-like optic with its axis vertical.
+   circ: simply supported around the rim (Eqs. 11.1-11.3; Roark, same as Eq. 9.20 with 5m + 1);
+   rect: rim-supported rectangle (Eq. 9.21), a = long side, b = short side;
+   three: three points at the optimum 68 % zone (Eq. 9.22). rho = mass density, aG in g. */
+function selfWeight({ shape, D, a, b, t, E, nu, rho, aG }) {
+  const g = rho * G0 * aG;                     // weight density
+  let dy;
+  if (shape === 'rect') {
+    const lo = Math.max(a, b), sh = Math.min(a, b), xi = sh / lo, w = g * t;
+    dy = 0.1442 * w * sh ** 4 / (E * t ** 3 * (1 + 2.21 * xi ** 3));
+  } else if (shape === 'three') dy = 0.343 * g * (D / 2) ** 4 * (1 - nu * nu) / (E * t * t);
+  else dy = 3 * g * (D / 2) ** 4 * (5 + nu) * (1 - nu) / (16 * E * t * t);
+  const mass = rho * t * (shape === 'rect' ? a * b : Math.PI * D * D / 4);
+  return { dy, mass };
+}
+/* Thickness for a given allowable sag: every case above scales as 1/t². */
+const selfWeightThickness = (v, allow) => v.t * Math.sqrt(selfWeight(v).dy / allow);
+
+/* H2. Largest unvignetted field of a telescope with unsilvered Porro prisms in the converging beam (DE 7.3; Eqs. 7.1, 7.11, 7.12). */
+function porroField({ n, EFL, EP }) {
+  const Ic = Math.asin(1 / n), Ip = Math.PI / 4 - Ic;
+  const I = Math.asin(Math.min(1, n * Math.sin(Ip)));
+  const H = EFL * Math.tan(I) - EP / 2;
+  return { Ic, Ip, I, H, half: H > 0 ? Math.atan(H / EFL) : 0, fno: EFL / EP };
+}
+
+/* I4. Elliptical beam print on a tilted flat mirror (Eqs. 9.6-9.14). theta = mirror tilt to the axis, alpha = beam divergence. */
+function footprint({ D, L, alpha, theta }) {
+  const W = D + 2 * L * Math.tan(alpha);                                     // Eq. 9.6
+  const E = W * Math.cos(alpha) / (2 * Math.sin(theta - alpha));             // Eq. 9.7
+  const F = W * Math.cos(alpha) / (2 * Math.sin(theta + alpha));             // Eq. 9.8
+  const A = E + F, G = A / 2 - F;                                            // Eqs. 9.9, 9.10
+  const B = A * W / Math.sqrt(A * A - 4 * G * G);                            // Eq. 9.11
+  return { W, E, F, A, G, B };
+}
+
+/* J1. Struts (Sec. 10.3.1, Eqs. 10.1, 10.2a, 10.5). type: 'rod' | 'stepped' (ends of diameter d, centre Dc, lengths 1:5:1)
+   | 'blade' (ends are thin rectangular blades bw wide with the area of a d-diameter rod, centre Dc).
+   Bending stiffness: lateral stiffness of a cantilever loaded at its free end, integrated over the sections exactly. */
+function strut({ type, L, d, Dc, bw, E }) {
+  const Ar = Math.PI * d * d / 4, Ir = Math.PI * d ** 4 / 64, Ac = Math.PI * Dc * Dc / 4, Ic = Math.PI * Dc ** 4 / 64;
+  let secs;  // [length, area, inertia]
+  if (type === 'rod') secs = [[L, Ar, Ir]];
+  else {
+    const h = type === 'blade' ? Ar / bw : null, Ie = type === 'blade' ? bw * h ** 3 / 12 : Ir;
+    secs = [[L / 7, Ar, Ie], [5 * L / 7, Ac, Ic], [L / 7, Ar, Ie]];
+  }
+  const Ct = 1 / secs.reduce((s, [l, A]) => s + l / (E * A), 0);                  // Eqs. 10.1, 10.5
+  let x = 0, flex = 0;                                                            // δ = ∫ (L − x)² / (E·I) dx
+  for (const [l, , I] of secs) { const u0 = L - x, u1 = L - x - l; flex += (u0 ** 3 - u1 ** 3) / (3 * E * I); x += l; }
+  const Cb = 1 / flex;
+  return { Ct, Cb, ratio: Ct / Cb, h: type === 'blade' ? Ar / bw : null, Cb7: type === 'rod' ? 3 * E * Ir / L ** 3 : null };
+}
+
+/* J2. Constricted leaf spring / elastic hinge made by two holes (Eqs. 10.12-10.20). Hole diameters D1, D2, bridge width h, sheet thickness t. */
+function cls({ D1, D2, h, t, E, psi }) {
+  const D = 2 / (1 / D1 + 1 / D2), r = Math.sqrt(h / D);
+  const Cx = 0.48 * r * E * t;                          // Eq. 10.13
+  const Cz = 0.56 * r * E * t / (1.2 + D / h);          // Eq. 10.14
+  const kpsi = 0.093 * r * E * t * h * h;               // Eq. 10.15
+  const T = psi * E * h * h * t / (10.7 / r);           // Eq. 10.16 solved for T (= kpsi·psi)
+  const s = 0.58 * psi * E * r;                         // Eq. 10.17
+  return { D, Cx, Cz, kpsi, T, s, ktheta: Cx * t * t / 12, kphi: Cz * t * t / 12 }; // Eqs. 10.18, 10.19
+}
+
+/* J3. Leaf spring and folded leaf spring (Eqs. 10.1, 10.6-10.11, 10.21-10.27). Leaf length L (along the load path), width b, thickness t. */
+function leaf({ L, b, t, E, nu, F }) {
+  const G = E / (2 * (1 + nu)), I = t * b ** 3 / 12;
+  const fb = L ** 3 / (3 * E * I), fs = L / (G * b * t);                        // Eqs. 10.6, 10.7 per unit force
+  const Ct = E * b * t / L;                                                     // Eq. 10.1
+  const Cs = 1 / (fb + fs), Cf = 1 / (2 * (fb + fs));                           // in-plane; folded leaf Eq. 10.21
+  const Cout = E * b * t ** 3 / (4 * L ** 3);                                   // out-of-plane cantilever
+  const areaRatio = 8 * (L / b) ** 2 * (2 * (L / b) ** 2 + (1 + nu));            // Eq. 10.26
+  return { G, Ct, Cs, Cf, Cout, bendShare: fb / (fb + fs), Lcrit: b * Math.sqrt((1 + nu) / 2), // Eq. 10.9
+    tau: F / (b * t), sigma: 6 * F * L / (t * b * b), sigmaOut: 6 * F * L / (b * t * t), areaRatio };  // Eqs. 10.10, 10.11
+}
+
 const OMC = { G0, D2R, sag, lensMass, lensPreload, retainer, elastomer, elastomerDecenter, contactStress, radialThermal,
-  preloadK3, weibull, weibullStress, windowCalc, pressureFromAccel, pressureFromMach, plateShift, prism, bond, bondAccel, miles, merit };
+  preloadK3, weibull, weibullStress, windowCalc, pressureFromAccel, pressureFromMach, plateShift, prism, bond, bondAccel, miles, merit,
+  flange, clips, straddle, resilientPad, spacer, padStress, offsetBend, fracture, selfWeight, selfWeightThickness, porroField,
+  footprint, strut, cls, leaf };
 if (typeof module !== 'undefined') module.exports = OMC;
