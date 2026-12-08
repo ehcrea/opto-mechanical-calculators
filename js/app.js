@@ -138,6 +138,328 @@ const KICS = [['Corning 7940 fused silica', 0.74], ['Corning 7971 ULE', 0.75], [
   ['ALON', 1.4], ['Sapphire', 2.0], ['Y₂O₃', 0.7], ['SiC', 4.0], ['Diamond (single crystal)', 3.4]].map(([name, K]) => ({ name, K, cat: '' }));
 SRC.kic = () => KICS;
 
+/* ---------- construction sketches (schematic, live from the inputs) ---------- */
+
+/* ---------- construction sketches (schematic, not to scale; labels show the current inputs) ---------- */
+const SKDEFS = '<defs><pattern id="skh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="var(--surface)"/><line x1="0" y1="0" x2="0" y2="7" stroke="var(--text-3)" stroke-width="1.4"/></pattern>'
+  + '<marker id="skd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1L10,5L0,9Z" fill="var(--text-2)"/></marker>'
+  + '<marker id="skf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10Z" fill="var(--accent)"/></marker>'
+  + '<linearGradient id="skg" x1="0" x2="1"><stop offset="0" stop-color="#e5533d" stop-opacity=".55"/><stop offset="1" stop-color="#3d7be5" stop-opacity=".45"/></linearGradient></defs>';
+const MET = 'fill="url(#skh)" stroke="var(--text)" stroke-width="1.5"', GLS = 'fill="var(--glass)" stroke="var(--text)" stroke-width="2"';
+const SK = {
+  txt: (x, y, t, a = 'start', cls = '') => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${a}"${cls ? ` fill="${cls}"` : ''}>${esc(t)}</text>`,
+  poly: (P, at) => `<path d="M${P.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L')}Z" ${at}/>`,
+  line: (x1, y1, x2, y2, at = 'stroke="var(--text)" stroke-width="2"') => `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" ${at}/>`,
+  axis: (x1, x2, y) => `<line x1="${x1}" x2="${x2}" y1="${y}" y2="${y}" stroke="var(--text-3)" stroke-dasharray="12 4 2 4"/>`,
+  /* dimension between two points; label placed at the middle, offset perpendicular by off px */
+  dim(x1, y1, x2, y2, t, off = 0, a) {
+    const L = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / L, ny = (x2 - x1) / L;
+    const [p1, p2] = [[x1 + nx * off, y1 + ny * off], [x2 + nx * off, y2 + ny * off]];
+    let s = off ? SK.line(x1, y1, p1[0] + nx * 4 * Math.sign(off), p1[1] + ny * 4 * Math.sign(off), 'stroke="var(--text-3)"') + SK.line(x2, y2, p2[0] + nx * 4 * Math.sign(off), p2[1] + ny * 4 * Math.sign(off), 'stroke="var(--text-3)"') : '';
+    s += `<line x1="${p1[0].toFixed(1)}" y1="${p1[1].toFixed(1)}" x2="${p2[0].toFixed(1)}" y2="${p2[1].toFixed(1)}" stroke="var(--text-2)" stroke-width="1.2" marker-start="url(#skd)" marker-end="url(#skd)"/>`;
+    const mx = (p1[0] + p2[0]) / 2, my = (p1[1] + p2[1]) / 2, horiz = Math.abs(x2 - x1) >= Math.abs(y2 - y1);
+    return s + (horiz ? SK.txt(mx, my - 6, t, a || 'middle') : SK.txt(mx + (a === 'end' ? -6 : 6), my + 4, t, a || 'start'));
+  },
+  force: (x1, y1, x2, y2, t, a = 'middle') => `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--accent)" stroke-width="2.5" marker-end="url(#skf)"/>` + (t ? SK.txt(x1 + (x1 - x2) * 0.15, y1 + (y1 - y2) * 0.15 + 4, t, a) : ''),
+  spring(x, y1, y2, w = 12) { const n = 8, h = (y2 - y1) / (n + 2); let d = `M${x},${y1}L${x},${y1 + h}`; for (let i = 0; i < n; i++) d += `L${x + (i % 2 ? -w : w)},${y1 + h * (i + 1.5)}`; return `<path d="${d}L${x},${y2 - h}L${x},${y2}" fill="none" stroke="var(--text)" stroke-width="2"/>`; },
+  damper: (x, y1, y2) => { const m = (y1 + y2) / 2; return SK.line(x, y1, x, m - 4) + `<path d="M${x - 11},${m - 12}L${x - 11},${m + 12}L${x + 11},${m + 12}L${x + 11},${m - 12}" fill="none" stroke="var(--text)" stroke-width="2"/>` + SK.line(x - 8, m - 4, x + 8, m - 4, 'stroke="var(--text)" stroke-width="3"') + SK.line(x, m + 12, x, y2); },
+  ground: (x1, x2, y, h = 14) => `<rect x="${x1}" y="${y}" width="${x2 - x1}" height="${h}" ${MET}/>`,
+  gravity: (x, y, len = 34) => SK.force(x, y, x, y + len, '') + SK.txt(x + 8, y + len / 2 + 4, 'g'),
+  arcArrow(cx, cy, r, a1, a2, t) { const p = a => [cx + r * Math.cos(a), cy + r * Math.sin(a)], [x1, y1] = p(a1), [x2, y2] = p(a2); return `<path d="M${x1.toFixed(1)},${y1.toFixed(1)}A${r},${r} 0 ${Math.abs(a2 - a1) > Math.PI ? 1 : 0} ${a2 > a1 ? 1 : 0} ${x2.toFixed(1)},${y2.toFixed(1)}" fill="none" stroke="var(--accent)" stroke-width="2.5" marker-end="url(#skf)"/>` + (t ? SK.txt(x1 - 6, y1 - 8, t, 'end') : ''); }
+};
+const SKV = (sym, x, q, p = 3) => `${sym} = ${fq(x, q, p)}`;
+
+/* upper half-section of a biconvex lens in a cell, optical axis along the bottom.
+   o.left: 'shoulder' | null; o.right: 'thread' | 'flange' | 'clip' | null; o.gap (px radial gap), o.elast, o.corner ('sharp'|'tangent'|'toroid') */
+function cellSketch(W, H, o = {}) {
+  const ax = H - 30, top = 40, wallT = 20, gap = o.gap || 2, rimY = top + wallT + gap + (o.elast ? 10 : 0);
+  const hL = ax - rimY, cx = W / 2, tc = Math.min(130, W * 0.24), sg = Math.min(34, tc * 0.3);
+  const xl0 = cx - tc / 2, xr0 = cx + tc / 2, xl1 = xl0 + sg, xr1 = xr0 - sg, rc = 0.78;
+  const S = (x0, sgn) => Array.from({ length: 21 }, (_, i) => { const r = hL * i / 20; return [x0 + sgn * sg * (r / hL) ** 2, ax - r]; });
+  const lens = S(xl0, 1).concat(S(xr0, -1).reverse());
+  const pl = [xl0 + sg * rc * rc, ax - rc * hL], pr = [xr0 - sg * rc * rc, ax - rc * hL];
+  const cellX1 = xl1 - 80, cellX2 = xr1 + 80, wallBot = top + wallT;
+  let s = SKDEFS + SK.axis(14, W - 14, ax) + SK.txt(W - 16, ax - 6, 'optical axis', 'end');
+  s += `<rect x="${cellX1}" y="${top}" width="${cellX2 - cellX1}" height="${wallT}" ${MET}/>` + SK.txt(cellX1 + 4, top - 6, 'cell');
+  if (o.elast) s += `<rect x="${xl1}" y="${wallBot}" width="${xr1 - xl1}" height="${rimY - wallBot}" fill="var(--accent)" fill-opacity=".35" stroke="var(--accent)"/>`;
+  s += SK.poly(lens, GLS);
+  if (o.left === 'shoulder') s += SK.poly([[cellX1, wallBot], [pl[0], wallBot], [pl[0], pl[1]], [cellX1, pl[1]]], MET) + SK.txt(cellX1 + 4, pl[1] + 16, 'shoulder');
+  if (o.right === 'thread' || o.right === 'corner') {
+    const m = 2 * sg * rc / hL, up = Math.min(30, pr[1] - wallBot - 4), dn = 14, nn = Math.hypot(1, m), rr = 11;
+    const pa = [pr[0] - m * up, pr[1] - up], pb = [pr[0] + m * dn, pr[1] + dn], c = [pr[0] + rr / nn, pr[1] - rr * m / nn];
+    if (o.corner === 'tangent') s += SK.poly([[pa[0], wallBot], pa, pr, pb, [cellX2, pb[1]], [cellX2, wallBot]], MET);
+    else if (o.corner === 'toroid') s += `<path d="M${(c[0] - rr).toFixed(1)},${wallBot}L${(c[0] - rr).toFixed(1)},${c[1].toFixed(1)}A${rr},${rr} 0 0 0 ${c[0].toFixed(1)},${(c[1] + rr).toFixed(1)}L${cellX2},${(c[1] + rr).toFixed(1)}L${cellX2},${wallBot}Z" ${MET}/>`;
+    else s += SK.poly([[pr[0], pr[1]], [cellX2, pr[1]], [cellX2, wallBot], [pr[0], wallBot]], MET);
+    if (o.right === 'thread') { let d = ''; for (let x = pr[0] + 4; x < cellX2 - 6; x += 9) d += `M${x},${wallBot}L${x + 4.5},${wallBot + 5}L${x + 9},${wallBot}`; s += `<path d="${d}" fill="none" stroke="var(--text)" stroke-width="1.3"/>` + SK.txt(cellX2 + 6, top + 10, 'retainer'); }
+  }
+  if (o.right === 'flange') s += SK.poly([[pr[0], wallBot], [pr[0] + 10, wallBot], [pr[0] + 10, pr[1]], [pr[0], pr[1]]], MET) + `<rect x="${pr[0] + 10}" y="${wallBot}" width="${cellX2 - pr[0] - 10}" height="16" ${MET}/>` ;
+  if (o.right === 'clip') s += SK.poly([[pr[0], wallBot + 2], [pr[0] + 5, wallBot + 2], [pr[0] + 5, pr[1]], [pr[0], pr[1]]], 'fill="var(--text-2)" stroke="var(--text)"') + `<circle cx="${pr[0] + 14}" cy="${wallBot + 9}" r="5" fill="var(--surface)" stroke="var(--text)" stroke-width="2"/>` + SK.txt(pr[0] + 22, wallBot + 13, 'clip');
+  return { s, ax, top, wallBot, rimY, hL, cx, pl, pr, xl0, xr0, xl1, xr1, cellX1, cellX2 };
+}
+/* single-degree-of-freedom mount on a base */
+function sdofSketch(W, H, labels, input) {
+  const cx = W / 2, by = H - 46, my = 40, mh = 54, mw = Math.min(170, W * 0.4);
+  let s = SKDEFS + SK.ground(cx - mw, cx + mw, by) + `<rect x="${cx - mw / 2}" y="${my}" width="${mw}" height="${mh}" rx="6" ${GLS}/>`;
+  s += SK.spring(cx - mw / 4, my + mh, by) + SK.damper(cx + mw / 4, my + mh, by);
+  s += SK.txt(cx, my + mh / 2 + 5, labels[0], 'middle') + SK.txt(cx - mw / 4 - 22, (my + mh + by) / 2 + 4, labels[1], 'end') + SK.txt(cx + mw / 4 + 22, (my + mh + by) / 2 + 4, labels[2]);
+  s += input(cx, by, mw);
+  return s;
+}
+/* flat plate edge with a surface flaw under tension */
+function flawSketch(W, H, c, later) {
+  const cx = W / 2, y1 = H / 2 - 40, y2 = H / 2 + 30, x1 = 70, x2 = W - 70, d = 26;
+  let s = SKDEFS + `<rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}" ${GLS}/>`;
+  s += `<path d="M${cx - 9},${y1}Q${cx},${y1 + 2 * d} ${cx + 9},${y1}" fill="var(--surface)" stroke="var(--err)" stroke-width="2"/>`;
+  if (later) s += `<path d="M${cx - 16},${y1}Q${cx},${y1 + 2 * d * 1.7} ${cx + 16},${y1}" fill="none" stroke="var(--err)" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+  s += SK.dim(cx + 30, y1, cx + 30, y1 + d, c) + SK.force(x1 - 4, (y1 + y2) / 2, 18, (y1 + y2) / 2, '') + SK.force(x2 + 4, (y1 + y2) / 2, W - 18, (y1 + y2) / 2, '');
+  return { s, cx, y1, y2, x1, x2 };
+}
+/* mirror seen face-on: circle with optional central hole */
+function faceSketch(W, H, D, Dh) {
+  const cx = W / 2, cy = H / 2 + 6, R = Math.min(W, H) / 2 - 30, k = R / (D / 2);
+  let s = SKDEFS + `<circle cx="${cx}" cy="${cy}" r="${R}" ${GLS}/>`;
+  if (Dh > 0) s += `<circle cx="${cx}" cy="${cy}" r="${Dh / 2 * k}" fill="var(--surface-2)" stroke="var(--text)" stroke-width="2"/>`;
+  return { s, cx, cy, R, k };
+}
+const dot = (x, y, r = 5) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="var(--accent)" stroke="var(--surface)" stroke-width="1.5"/>`;
+/* construction sketch per calculator (called with this = the calculator) */
+const SKETCH = {
+  vibration(W, H, v, r) {
+    return sdofSketch(W, H, [SKV('m', v.m, 'mass'), SKV('k', v.k, 'stiff'), `ζ = ${nf(v.zeta, 3)}`], (cx, by, mw) => {
+      let s = ''; for (let i = 0; i < 5; i++) { const x = cx - mw + 20 + i * (2 * mw - 40) / 4; s += `<path d="M${x - 10},${by + 26}q5,-6 10,0t10,0" fill="none" stroke="var(--accent)" stroke-width="2"/>`; }
+      return s + SK.txt(cx, by + 44, `random base input, PSD = ${fq(v.psd, 'psd', 3)}`, 'middle');
+    }) + SK.txt(16, 22, `fn = ${nf(r.fn, 3)} Hz`);
+  },
+  shock(W, H, v) {
+    return sdofSketch(W, H, ['optic', `fn = ${fq(v.fn, 'hz', 3)}`, `Q = ${nf(v.Q, 3)}`], (cx, by, mw) =>
+      `<path d="M${cx - mw + 10},${by + 34}L${cx - 20},${by + 34}L${cx - 20},${by + 20}L${cx + mw - 10},${by + 20}" fill="none" stroke="var(--accent)" stroke-width="2.5"/>` + SK.txt(cx + 10, by + 40, `step ${fq(v.x1, 'slen', 3)}`, 'start'));
+  },
+  retainer(W, H, v) {
+    const c = cellSketch(W, H, { left: 'shoulder', right: 'thread' });
+    return c.s + SK.force(c.pr[0] + 34, c.pr[1] - 8, c.pr[0] + 4, c.pr[1] - 4, 'P') + SK.arcArrow(c.cellX2 - 22, c.top + 10, 9, -2.6, 1.6, 'torque')
+      + SK.dim(c.cellX2 + 14, c.ax, c.cellX2 + 14, c.wallBot, `DT/2 (${fq(v.DT / 2, 'len', 3)})`, 0, 'end') + SK.txt(c.cx, c.top - 24, `preload P = ${fq(v.P, 'force', 3)}, pitch ${fq(v.p, 'len', 3)}`, 'middle');
+  },
+  elastomer(W, H, v) {
+    const c = cellSketch(W, H, { elast: true });
+    return c.s + SK.dim(c.cx + 40, c.wallBot, c.cx + 40, c.rimY, `te = ${fq(v.te, 'len', 3)}`) + SK.dim(c.xl1 - 14, c.ax, c.xl1 - 14, c.rimY, `DG/2 = ${fq(v.DG / 2, 'len', 3)}`, 0, 'end')
+      + SK.dim(c.xl1, c.rimY + 22, c.xr1, c.rimY + 22, `tE = ${fq(v.tE, 'len', 3)}`) + SK.txt(c.xl1 - 22, c.wallBot + 18, 'elastomer ring', 'end', 'var(--accent)');
+  },
+  flange(W, H, v) {
+    const c = cellSketch(W, H, { left: 'shoulder', right: 'flange' });
+    return c.s + SK.force(c.pr[0] + 40, c.pr[1], c.pr[0] + 4, c.pr[1], 'P') + SK.dim(c.cellX2 + 14, c.ax, c.cellX2 + 14, c.wallBot + 8, `a = ${fq(v.a, 'len', 3)}`, 0, 'end')
+      + SK.dim(c.pr[0] + 60, c.ax, c.pr[0] + 60, c.pr[1], `b = ${fq(v.b, 'len', 3)}`) + SK.txt(c.cellX2 + 6, c.top + 10, v.t ? `flange, t = ${fq(v.t, 'len', 3)}` : 'flange (t sized here)');
+  },
+  clips(W, H, v) {
+    const c = cellSketch(W, H, { left: 'shoulder', right: 'clip' });
+    return c.s + SK.dim(c.pr[0] + 60, c.wallBot + 9, c.pr[0] + 60, c.pr[1], `L = ${fq(v.L, 'len', 3)}`) + SK.force(c.pr[0] + 26, c.pr[1] + 18, c.pr[0] + 4, c.pr[1] + 2, '')
+      + SK.txt(c.cx, c.top - 24, `${nf(v.N, 2)} clips, ${fq(v.b, 'len', 3)} wide × ${fq(v.t, 'len', 3)} thick, total P = ${fq(v.P, 'force', 3)}`, 'middle');
+  },
+  contact(W, H, v) {
+    const c = cellSketch(W, H, { left: 'shoulder', right: 'corner', corner: v.type });
+    return c.s + SK.force(c.pr[0] + 50, c.pr[1] - 30, c.pr[0] + 8, c.pr[1] - 4, `P = ${fq(v.P, 'force', 3)}`, 'start')
+      + SK.dim(c.pr[0] - 70, c.ax, c.pr[0] - 70, c.pr[1], `yC = ${fq(v.yC, 'len', 3)}`, 0, 'end') + dot(c.pr[0], c.pr[1], 4)
+      + SK.txt(c.cx, c.top - 24, `${{ sharp: 'sharp corner', tangent: 'tangent (conical) seat', toroid: 'toroidal seat' }[v.type]} on a ${+v.convex ? 'convex' : 'concave'} surface, R = ${fq(v.R, 'len', 3)}`, 'middle');
+  },
+  radial(W, H, v) {
+    const c = cellSketch(W, H, { gap: 12 });
+    return c.s + SK.dim(c.cx + 50, c.wallBot, c.cx + 50, c.rimY, `Δr = ${fq(v.dr, 'slen', 3)}`) + SK.dim(c.cellX1 - 12, c.top, c.cellX1 - 12, c.wallBot, `tC = ${fq(v.tC, 'len', 3)}`, 0, 'end')
+      + SK.dim(c.xl1 - 30, c.ax, c.xl1 - 30, c.rimY, `DG/2 = ${fq(v.DG / 2, 'len', 3)}`, 0, 'end') + SK.txt(c.cx, c.top - 24, `cold: the cell shrinks onto the optic`, 'middle')
+      + SK.force(c.cx - 40, c.top - 4, c.cx - 40, c.top + 14, '') + SK.force(c.cx + 10, c.top - 4, c.cx + 10, c.top + 14, '');
+  },
+  k3(W, H, v) {
+    const c = cellSketch(W, H, { left: 'shoulder', right: 'thread', gap: 6 });
+    return c.s + SK.dim(c.pl[0], c.pl[1] + 22, c.pr[0], c.pr[1] + 22, `tE = ${fq(v.tE, 'len', 3)}`) + SK.dim(c.cellX2 + 44, c.ax, c.cellX2 + 44, c.pr[1], `yC = ${fq(v.yC, 'len', 3)}`, 0, 'end')
+      + SK.dim(c.cellX1 - 12, c.top, c.cellX1 - 12, c.wallBot, `tC = ${fq(v.tC, 'len', 3)}`, 0, 'end') + SK.force(c.pr[0] + 34, c.pr[1] + 30, c.pr[0] + 4, c.pr[1] + 4, `PA = ${fq(v.PA, 'force', 3)}`, 'start')
+      + SK.txt(c.cx, c.top - 24, `metal α ${fq(v.aM, 'cte', 3)} vs glass α ${fq(v.aG, 'cte', 3)}`, 'middle');
+  },
+  weibull(W, H, v) {
+    const y = H / 2 - 50, h = 100, w1 = Math.min(150, W * 0.28), x1 = W * 0.27 - w1 / 2, x2 = W * 0.73 - w1 / 2, f = Math.min(1, Math.sqrt(v.A0 / v.A));
+    let s = SKDEFS + `<rect x="${x1}" y="${y}" width="${w1}" height="${h}" ${GLS}/><rect x="${x1 + w1 * 0.25}" y="${y + h * 0.25}" width="${w1 * 0.5}" height="${h * 0.5}" fill="var(--accent)" fill-opacity=".35"/>`;
+    s += `<rect x="${x2}" y="${y}" width="${w1}" height="${h}" ${GLS}/><rect x="${x2 + w1 * (0.5 - 0.45 / f * f)}" y="${y + h * 0.05}" width="${w1 * 0.9}" height="${h * 0.9}" fill="var(--accent)" fill-opacity=".35"/>`;
+    s += SK.txt(x1 + w1 / 2, y - 12, 'test specimen', 'middle') + SK.txt(x1 + w1 / 2, y + h + 22, `stressed area A0 = ${fq(v.A0, 'area', 3)}`, 'middle');
+    s += SK.txt(x2 + w1 / 2, y - 12, 'your part', 'middle') + SK.txt(x2 + w1 / 2, y + h + 22, `stressed area A = ${fq(v.A, 'area', 3)}`, 'middle');
+    return s + SK.txt(W / 2, y + h + 46, `σ0 = ${fq(v.s0, 'stress', 3)}, m = ${nf(v.m, 3)}: more stressed area, more flaws, lower strength`, 'middle');
+  },
+  pads(W, H, v) {
+    const cx = W / 2, sy = H / 2 + 30, Rp = 46, surf = v.surf, cur = surf === 'flat' ? 0 : surf === 'convex' ? 1 : -1;
+    const pts = range(-W * 0.4, W * 0.4, 40).map(x => [cx + x, sy + cur * x * x / (W * 0.9)]);
+    let s = SKDEFS + `<path d="M${pts.map(p => p.join(',')).join('L')}L${cx + W * 0.4},${H - 10}L${cx - W * 0.4},${H - 10}Z" ${GLS}/>`;
+    s += v.pad === 'sph' ? `<path d="M${cx - Rp},${sy - Rp - 40}L${cx - Rp},${sy - Rp}A${Rp},${Rp} 0 0 0 ${cx + Rp},${sy - Rp}L${cx + Rp},${sy - Rp - 40}Z" transform="translate(0 ${Rp})" ${MET}/>` : `<rect x="${cx - 60}" y="${sy - 50}" width="120" height="50" rx="24" ${MET}/>`;
+    s += SK.force(cx, 14, cx, sy - 56, '') + SK.txt(cx + 10, 30, `P = ${fq(v.P, 'force', 3)} over ${nf(v.N, 2)} pads`);
+    s += SK.txt(cx + Rp + 10, sy - 18, v.pad === 'sph' ? `spherical pad, R = ${fq(v.Rp, 'len', 3)}` : `cylindrical pad, R = ${fq(v.Rp, 'len', 3)}, length ${fq(v.b, 'len', 3)}`);
+    return s + SK.txt(cx - W * 0.4 + 6, H - 18, `${surf} optic surface${surf === 'flat' ? '' : ', R = ' + fq(v.R, 'len', 3)}`);
+  },
+  fracture(W, H, v) {
+    const f = flawSketch(W, H, `c = ${fq(v.c, 'slen', 3)}`);
+    return f.s + SK.txt(W / 2, f.y2 + 30, `σ = ${fq(v.s, 'stress', 3)} opens the flaw; K_IC = ${fq(v.KIC, 'kic', 3)}`, 'middle') + SK.txt(W / 2, f.y1 - 12, 'surface flaw (crack) in the glass', 'middle');
+  },
+  fatigue(W, H, v) {
+    const f = flawSketch(W, H, 'flaw', true);
+    return f.s + SK.txt(W / 2, f.y1 - 12, 'moisture grows the flaw slowly under sustained load (dashed: later)', 'middle')
+      + SK.txt(W / 2, f.y2 + 30, `service σA = ${fq(v.sA, 'stress', 3)}; proof test at ${nf(v.rp, 3)} × σA removes larger flaws`, 'middle') + SK.txt(W / 2, f.y2 + 50, `n = ${nf(v.n, 3)}`, 'middle');
+  },
+  bondstress(W, H, v) {
+    const cx = W / 2, w = Math.max(120, Math.min(W - 280, 380)), x1 = cx - w / 2, h1 = 56, h2 = 70, te = 12, y1 = (H - h1 - h2 - te) / 2;
+    let s = SKDEFS + `<rect x="${x1}" y="${y1}" width="${w}" height="${h1}" ${GLS}/><rect x="${x1 + 20}" y="${y1 + h1}" width="${w - 40}" height="${te}" fill="var(--accent)" fill-opacity=".5" stroke="var(--accent)"/><rect x="${x1 - 20}" y="${y1 + h1 + te}" width="${w + 40}" height="${h2}" ${MET}/>`;
+    s += SK.dim(x1 - 30, y1, x1 - 30, y1 + h1, `t1 = ${fq(v.t1, 'len', 3)}`, 0, 'end') + SK.dim(x1 - 44, y1 + h1 + te, x1 - 44, y1 + h1 + te + h2, `t2 = ${fq(v.t2, 'len', 3)}`, 0, 'end');
+    s += SK.dim(x1 + 20, y1 + h1 + te + h2 + 18, x1 + w - 20, y1 + h1 + te + h2 + 18, `2R = ${fq(2 * v.R, 'len', 3)}`) + SK.txt(x1 + w + 6, y1 + h1 + 10, `te = ${fq(v.te, 'len', 3)}`);
+    s += SK.force(x1 + 60, y1 + h1 + 6, x1 + 24, y1 + h1 + 6, '') + SK.force(x1 + w - 60, y1 + h1 + 6, x1 + w - 24, y1 + h1 + 6, '');
+    return s + SK.txt(cx, y1 - 12, `part 1 (α ${fq(v.a1, 'cte', 3)}) on part 2 (α ${fq(v.a2, 'cte', 3)}), ΔT = ${fq(v.dT, 'dtemp', 3)}`, 'middle');
+  },
+  dome(W, H, v, r) {
+    const th = Math.min(Math.max(v.th, 10 * D2R), 85 * D2R), Rp = Math.min((H - 50) / (2 * Math.sin(th)), W * 0.42), cx = W * 0.62, cy = H / 2, t = Math.max(5, Math.min(24, Rp * v.t / v.R));
+    const arc = (R) => `M${cx - R * Math.cos(th)},${cy - R * Math.sin(th)}A${R},${R} 0 0 0 ${cx - R * Math.cos(th)},${cy + R * Math.sin(th)}`;
+    let s = SKDEFS + `<path d="${arc(Rp)}L${cx - (Rp - t) * Math.cos(th)},${cy + (Rp - t) * Math.sin(th)}A${Rp - t},${Rp - t} 0 0 1 ${cx - (Rp - t) * Math.cos(th)},${cy - (Rp - t) * Math.sin(th)}Z" ${GLS}/>`;
+    const ex = cx - Rp * Math.cos(th);
+    s += `<rect x="${ex - 6}" y="${cy - Rp * Math.sin(th) - 22}" width="40" height="20" ${MET}/><rect x="${ex - 6}" y="${cy + Rp * Math.sin(th) + 2}" width="40" height="20" ${MET}/>`;
+    s += SK.line(cx, cy, ex, cy - Rp * Math.sin(th), 'stroke="var(--text-3)" stroke-dasharray="5 4"') + SK.line(cx, cy, cx - Rp, cy, 'stroke="var(--text-3)" stroke-dasharray="5 4"') + SK.txt(cx + 6, cy + 16, 'centre');
+    s += SK.txt((cx + ex) / 2 + 8, cy - Rp * Math.sin(th) / 2 - 6, `R = ${fq(v.R, 'len', 3)}`) + SK.txt(cx - 44, cy - 10, `θ = ${fq(v.th, 'ang', 3)}`, 'end') + SK.txt(cx - Rp + t + 8, cy + 50, `t = ${fq(v.t, 'len', 3)}`);
+    const lbl = v.src === 'mach' ? `air flow, Mach ${nf(v.M, 3)}` : v.src === 'accel' ? `launch ${nf(v.aG, 3)} g` : `ΔP = ${fq(v.dP, 'stress', 3)}`;
+    for (let i = -2; i <= 2; i++) s += SK.force(18, cy + i * 30, cx - Rp - 14 - (i * i) * 6, cy + i * 30, '');
+    return s + SK.txt(18, cy - 82, lbl);
+  },
+  porro(W, H, v) {
+    const x0 = 110, y = H / 2 - 10, f = W - 190, ep = Math.min(H * 0.5, f * v.EP / v.EFL), px = x0 + f * 0.55, ps = Math.min(90, f * 0.28);
+    let s = SKDEFS + `<path d="M${x0},${y - ep / 2}Q${x0 + 14},${y} ${x0},${y + ep / 2}Q${x0 - 14},${y} ${x0},${y - ep / 2}Z" ${GLS}/>`;
+    s += SK.poly([[px, y - ps / 2 - 10], [px + ps * 0.8, y - ps / 2 - 10], [px + ps * 0.8, y + ps / 2 + 10]], GLS).replace('/>', ' opacity=".9"/>');
+    s += `<path d="M${x0},${y - ep / 2}L${x0 + f},${y}L${x0},${y + ep / 2}" fill="none" stroke="var(--accent)" stroke-width="1.8"/>` + SK.axis(14, W - 14, y);
+    s += SK.dim(x0, y + ep / 2 + 26, x0 + f, y + ep / 2 + 26, `EFL = ${fq(v.EFL, 'len', 3)}`) + SK.dim(x0 - 24, y - ep / 2, x0 - 24, y + ep / 2, `EP = ${fq(v.EP, 'len', 3)}`, 0, 'end');
+    return s + SK.txt(px + ps * 0.4, y - ps / 2 - 20, `Porro prism, n = ${nf(v.n, 4)} (unfolded, TIR at 45°)`, 'middle') + SK.txt(x0 + f, y - 10, 'image', 'end');
+  },
+  wedge(W, H, v, r) {
+    const cx = W * 0.4, cy = H / 2, h = H * 0.62, th = Math.min(25 * D2R, Math.max(4 * D2R, v.th)), w0 = 26;
+    const P = [[cx - w0 / 2, cy - h / 2], [cx + w0 / 2 + h * Math.tan(th), cy - h / 2], [cx + w0 / 2, cy + h / 2], [cx - w0 / 2, cy + h / 2]];
+    let s = SKDEFS + SK.poly(P, GLS) + SK.force(20, cy, cx - w0 / 2 - 2, cy, '');
+    const ex = cx + w0 / 2 + h / 2 * Math.tan(th), dev = Math.max(r.dev, 3 * D2R) * 1.6;
+    s += SK.force(ex, cy, W - 30, cy + (W - 30 - ex) * Math.tan(dev), '') + SK.line(ex, cy, W - 30, cy, 'stroke="var(--text-3)" stroke-dasharray="5 4"');
+    s += `<line x1="${ex}" y1="${cy}" x2="${W - 30}" y2="${cy - (W - 30 - ex) * Math.tan(dev * 1.3)}" stroke="var(--accent)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".7"/>`;
+    s += SK.txt(W - 34, cy + (W - 30 - ex) * Math.tan(dev) + 18, `δ = ${fq(r.dev, 'ang', 3)}`, 'end') + SK.txt(W - 34, cy - (W - 30 - ex) * Math.tan(dev * 1.3) - 8, 'ghost (2 internal reflections)', 'end');
+    s += SK.txt(cx, cy - h / 2 - 10, `θ = ${fq(v.th, 'ang', 3)}, n = ${nf(v.n, 4)}${+v.nf > 1 ? ', coated n_f = ' + nf(v.nf, 4) : ', uncoated'}`, 'middle');
+    return s + SK.txt(20, cy - 10, 'beam');
+  },
+  clamp(W, H, v) {
+    const cx = W / 2, by = H - 44, a = Math.min(140, H * 0.5);
+    let s = SKDEFS + SK.ground(cx - a - 90, cx + a + 90, by) + SK.poly([[cx - a / 2, by], [cx + a / 2, by], [cx - a / 2, by - a]], GLS) + SK.txt(cx + a / 2 + 6, by - 8, 'prism');
+    if (v.type === 'pad') s += `<rect x="${cx - a / 2 - 4}" y="${by - 10}" width="${a + 8}" height="10" fill="var(--accent)" fill-opacity=".45" stroke="var(--accent)"/>` + SK.txt(cx - a / 2 - 10, by - 14, `elastomer pad (${v.shape})`, 'end') + SK.gravity(cx + a, by - a, 30) + SK.txt(cx + a + 10, by - a - 6, `${nf(v.aG, 3)} g`);
+    else {
+      const ty = by - a / 2;
+      s += `<rect x="${cx - a / 2 - 70}" y="${ty - 30}" width="18" height="${by - ty + 30}" ${MET}/>`;
+      s += v.type === 'cant' ? `<rect x="${cx - a / 2 - 52}" y="${ty - 30}" width="${a * 0.55 + 52}" height="6" fill="var(--text-2)"/>` + SK.dim(cx - a / 2 - 52, ty - 44, cx - a / 2 + a * 0.55, ty - 44, `L = ${fq(v.L, 'len', 3)}`)
+        : `<rect x="${cx + a / 2 + 52}" y="${ty - 30}" width="18" height="${by - ty + 30}" ${MET}/><path d="M${cx - a / 2 - 52},${ty - 28}Q${cx},${ty - 2} ${cx + a / 2 + 52},${ty - 28}" fill="none" stroke="var(--text-2)" stroke-width="5"/>` + SK.dim(cx - a / 2 - 52, ty - 50, cx + a / 2 + 52, ty - 50, `L = ${fq(v.L, 'len', 3)}`);
+      s += SK.txt(cx + a / 2 + 8, ty - 30, `spring ${fq(v.b, 'len', 3)} × ${fq(v.t, 'len', 3)}`) + SK.txt(16, 24, `${nf(v.N, 2)} springs`);
+    }
+    return s + SK.txt(16, H - 8, `prism mass ${fq(v.m, 'mass', 3)}`);
+  },
+  selfweight(W, H, v, r) {
+    const cx = W / 2, y = H / 2 - 20, w = Math.min(W - 200, 420), t = 34, sag = 22;
+    let s = SKDEFS + `<rect x="${cx - w / 2}" y="${y}" width="${w}" height="${t}" ${GLS}/>` + `<path d="M${cx - w / 2},${y + t}Q${cx},${y + t + 2 * sag} ${cx + w / 2},${y + t}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="6 4"/>`;
+    const sup = v.shape === 'three' ? [cx - w * 0.33, cx + w * 0.33] : [cx - w / 2 + 4, cx + w / 2 - 4];
+    s += sup.map(x => SK.poly([[x, y + t + 2], [x - 10, y + t + 20], [x + 10, y + t + 20]], MET)).join('') + SK.gravity(cx + w / 2 + 30, y - 10);
+    s += SK.dim(cx - w / 2, y - 18, cx + w / 2, y - 18, v.shape === 'rect' ? `a = ${fq(v.a, 'len', 3)} (b = ${fq(v.b, 'len', 3)})` : `D = ${fq(v.D, 'len', 3)}`) + SK.dim(cx - w / 2 - 16, y, cx - w / 2 - 16, y + t, `t = ${fq(v.t, 'len', 3)}`, 0, 'end');
+    return s + SK.txt(cx, y + t + 2 * sag + 22, `sag ${fq(r.dy, 'slen', 3)} (exaggerated), ${v.shape === 'three' ? 'three points' : 'rim supported'}`, 'middle');
+  },
+  msag(W, H, v, r) {
+    const cx = W / 2, cy = H / 2, w = Math.min(W - 140, 360), h = Math.max(16, w * v.h / v.D), a = -(v.theta || 0);
+    const lab = this.inputs.find(i => i.id === 'sup').opts.find(o => String(o[0]) === String(v.sup));
+    let s = SKDEFS + `<g transform="rotate(${(a / D2R).toFixed(1)} ${cx} ${cy})"><rect x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" ${GLS}/><path d="M${cx - w / 2},${cy - h / 2}Q${cx},${cy - h / 2 + 22} ${cx + w / 2},${cy - h / 2}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="6 4"/>`;
+    s += SK.dim(cx - w / 2, cy + h / 2 + 18, cx + w / 2, cy + h / 2 + 18, `D = ${fq(v.D, 'len', 3)}`) + SK.dim(cx + w / 2 + 14, cy - h / 2, cx + w / 2 + 14, cy + h / 2, `h = ${fq(v.h, 'len', 3)}`) + '</g>';
+    return s + SK.gravity(30, 20) + SK.txt(W / 2, 22, `support: ${lab ? lab[1] : ''}; axis ${fq(v.theta, 'ang', 3)} from vertical`, 'middle') + SK.txt(W / 2, H - 10, `sag ${fq(r.d, 'slen', 3)} (dashed, exaggerated)`, 'middle');
+  },
+  nsup(W, H, v, r) {
+    const f = faceSketch(W, H, v.D, 0), N = Math.max(3, Math.min(400, r.Nint || 3)), g = Math.PI * (3 - Math.sqrt(5));
+    let s = f.s;
+    for (let i = 0; i < N; i++) { const rr = f.R * 0.93 * Math.sqrt((i + 0.5) / N), a = i * g; s += dot(f.cx + rr * Math.cos(a), f.cy + rr * Math.sin(a), Math.max(2.5, Math.min(6, f.R / Math.sqrt(N) / 3))); }
+    return s + SK.txt(16, 22, `${N} supports on the back of a ${fq(v.D, 'len', 3)} × ${fq(v.h, 'len', 3)} mirror (layout illustrative)`);
+  },
+  ring(W, H, v, r) {
+    const f = faceSketch(W, H, v.D, v.Dh), rr = r.r2 * f.k;
+    let s = f.s;
+    if (v.type === 'ring') s += `<circle cx="${f.cx}" cy="${f.cy}" r="${rr}" fill="none" stroke="var(--accent)" stroke-width="5"/>`;
+    else { const n = v.type === 'six' ? 6 : 3; for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + i * 2 * Math.PI / n; s += dot(f.cx + rr * Math.cos(a), f.cy + rr * Math.sin(a), 7); } s += `<circle cx="${f.cx}" cy="${f.cy}" r="${rr}" fill="none" stroke="var(--accent)" stroke-dasharray="4 4"/>`; }
+    return s + SK.dim(f.cx, f.cy, f.cx + rr * 0.71, f.cy + rr * 0.71, `optimum r = ${fq(r.r2, 'len', 3)}`) + SK.txt(16, 22, `D = ${fq(v.D, 'len', 3)}, hole ${fq(v.Dh, 'len', 3)}, h = ${fq(v.h, 'len', 3)}`);
+  },
+  hsupport(W, H, v) {
+    const f = faceSketch(W, H - 10, v.D, 0), { cx, cy, R } = f;
+    let s = f.s;
+    const pads = a => dot(cx + (R + 8) * Math.sin(a), cy + (R + 8) * Math.cos(a), 8);
+    if (v.type === 'v45') s += pads(45 * D2R) + pads(-45 * D2R);
+    if (v.type === 'v30') s += pads(30 * D2R) + pads(-30 * D2R);
+    if (v.type === 'one') s += pads(0);
+    if (v.type === 'strap') s += `<path d="M${cx - R - 6},${cy}A${R + 6},${R + 6} 0 0 0 ${cx + R + 6},${cy}" fill="none" stroke="var(--accent)" stroke-width="7"/>` + SK.line(cx - R - 6, cy, cx - R - 6, 14, 'stroke="var(--accent)" stroke-width="3"') + SK.line(cx + R + 6, cy, cx + R + 6, 14, 'stroke="var(--accent)" stroke-width="3"');
+    if (v.type === 'push') for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, c = Math.cos(a); s += SK.force(cx + (R + 26) * Math.sin(a), cy + (R + 26) * c, cx + (R + 4) * Math.sin(a), cy + (R + 4) * c, ''); }
+    return s + SK.gravity(W - 40, 20) + SK.txt(16, 22, `mirror on edge, D = ${fq(v.D, 'len', 3)}, t = ${fq(v.t, 'len', 3)}`) + SK.txt(16, H - 8, 'axis horizontal (out of the page)');
+  },
+  mtherm(W, H, v) {
+    const cx = W / 2, cy = H / 2, w = Math.min(W - 140, 380), h = Math.max(24, Math.min(90, w * v.h0 / v.D));
+    let s;
+    s = SKDEFS + `<defs><linearGradient id="skgv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e5533d" stop-opacity=".6"/><stop offset="1" stop-color="#3d7be5" stop-opacity=".5"/></linearGradient></defs><rect x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" fill="url(#skgv)" stroke="var(--text)" stroke-width="2"/>`;
+    s += `<path d="M${cx - w / 2},${cy - h / 2 - 4}Q${cx},${cy - h / 2 - 30} ${cx + w / 2},${cy - h / 2 - 4}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="6 4"/>`;
+    s += SK.txt(cx + w / 2 + 8, cy - h / 2 + 12, 'warm face') + SK.txt(cx + w / 2 + 8, cy + h / 2, 'cool back') + SK.dim(cx - w / 2 - 14, cy - h / 2, cx - w / 2 - 14, cy + h / 2, `h = ${fq(v.h0, 'len', 3)}`, 0, 'end');
+    return s + SK.dim(cx - w / 2, cy + h / 2 + 20, cx + w / 2, cy + h / 2 + 20, `D = ${fq(v.D, 'len', 3)}`) + SK.txt(cx, 22, `axial gradient ${fq(v.dTz, 'dtemp', 3)} bends the mirror (dashed)`, 'middle');
+  },
+  balljoint(W, H, v) {
+    const cx = W / 2, cy = H / 2 + 10, R = Math.min(60, H * 0.2), th = Math.max(15 * D2R, Math.min(80 * D2R, v.th)), tilt = (90 * D2R - v.phi);
+    let s = SKDEFS + `<g transform="rotate(${(-tilt / D2R).toFixed(1)} ${cx} ${cy})">`;
+    const sx = R * Math.sin(th), sy = R * Math.cos(th);
+    const ap = cy + R / Math.cos(th);
+    s += SK.poly([[cx - sx - 60, cy + sy], [cx - sx, cy + sy], [cx, ap], [cx + sx, cy + sy], [cx + sx + 60, cy + sy], [cx + sx + 60, ap + 40], [cx - sx - 60, ap + 40]], MET);
+    s += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="var(--surface)" stroke="var(--text)" stroke-width="2"/>` + SK.line(cx, cy, cx, cy - R - 60, 'stroke="var(--text)" stroke-width="6"') + SK.txt(cx + 8, cy - R - 50, 'to mirror');
+    s += SK.line(cx, cy, cx + sx, cy + sy, 'stroke="var(--text-3)" stroke-dasharray="4 3"') + SK.txt(cx + 10, cy + 12, `R = ${fq(v.R, 'len', 3)}`) + SK.txt(cx + sx + 64, cy + sy + 30, `socket half angle ${fq(v.th, 'ang', 3)}`) + '</g>';
+    return s + SK.gravity(30, 20) + SK.arcArrow(cx, cy, R + 24, -2.6, -1.9, 'friction moment') + SK.txt(16, H - 10, `load F = ${fq(v.F, 'force', 3)}, μ = ${nf(v.mu, 3)}, socket axis ${fq(v.phi, 'ang', 3)} from vertical`);
+  },
+  handling(W, H, v) {
+    const cx = W / 2, cy = H / 2 + 10, w = Math.min(W - 200, 420), h = Math.max(14, Math.min(80, w * v.h / v.d)), hw = w * v.d0 / v.d;
+    let s = SKDEFS + `<rect x="${cx - w / 2}" y="${cy - h / 2}" width="${(w - hw) / 2}" height="${h}" ${GLS}/><rect x="${cx + hw / 2}" y="${cy - h / 2}" width="${(w - hw) / 2}" height="${h}" ${GLS}/>`;
+    if (v.type === 'plug') s += `<rect x="${cx - hw / 2 + 3}" y="${cy - h / 2 - 6}" width="${Math.max(6, hw - 6)}" height="${h + 14}" ${MET}/>` + SK.force(cx, cy - h / 2 - 8, cx, 18, '') + SK.txt(cx + 8, 30, 'lift by a plug in the hole');
+    else s += `<rect x="${cx - w / 2 - 12}" y="${cy - h / 2 - 4}" width="12" height="${h + 8}" ${MET}/><rect x="${cx + w / 2}" y="${cy - h / 2 - 4}" width="12" height="${h + 8}" ${MET}/>` + SK.force(cx - w / 2 - 6, cy - h / 2 - 6, cx - w / 2 - 6, 18, '') + SK.force(cx + w / 2 + 6, cy - h / 2 - 6, cx + w / 2 + 6, 18, '') + SK.txt(cx, 30, 'lift by a ring at the edge', 'middle');
+    return s + SK.dim(cx - w / 2, cy + h / 2 + 32, cx + w / 2, cy + h / 2 + 32, `d = ${fq(v.d, 'len', 3)}`) + SK.dim(cx - hw / 2, cy + h / 2 + 60, cx + hw / 2, cy + h / 2 + 60, `d0 = ${fq(v.d0, 'len', 3)}`)
+      + SK.dim(cx - w / 2 - 26, cy - h / 2, cx - w / 2 - 26, cy + h / 2, `h = ${fq(v.h, 'len', 3)}`, 0, 'end');
+  },
+  leaf(W, H, v) {
+    const cx = W / 2, by = H - 40, Lp = Math.min(H - 90, 200), bp = Math.min(140, Lp * 0.8);
+    let s = SKDEFS + SK.ground(cx - bp, cx + bp, by) + `<rect x="${cx - bp / 2}" y="${by - Lp}" width="${bp}" height="${Lp}" fill="var(--text-3)" fill-opacity=".35" stroke="var(--text)" stroke-width="2"/>`;
+    s += `<rect x="${cx - bp / 2 - 10}" y="${by - Lp - 18}" width="${bp + 20}" height="18" ${MET}/>` + SK.force(cx - bp - 30, by - Lp - 9, cx - bp / 2 - 12, by - Lp - 9, `F = ${fq(v.F, 'force', 3)}`, 'end');
+    s += SK.dim(cx + bp / 2 + 18, by, cx + bp / 2 + 18, by - Lp, `L = ${fq(v.L, 'len', 3)}`) + SK.dim(cx - bp / 2, by - Lp / 2, cx + bp / 2, by - Lp / 2, `b = ${fq(v.b, 'len', 3)}`);
+    return s + SK.txt(cx, by + 30, `leaf thickness t = ${fq(v.t, 'len', 3)} (into the page); load in the plane of the leaf`, 'middle');
+  },
+  barrel(W, H, v, r) {
+    const x0 = 50, cy = H / 2 - 10, L = W - 150, Rp = Math.min(60, H * 0.22), tp = Math.max(4, Math.min(16, Rp * v.t / v.R * 4));
+    let s = SKDEFS + `<rect x="${x0 - 24}" y="${cy - Rp - 50}" width="24" height="${2 * Rp + 100}" ${MET}/>`;
+    s += `<rect x="${x0}" y="${cy - Rp}" width="${L}" height="${tp}" ${MET}/><rect x="${x0}" y="${cy + Rp - tp}" width="${L}" height="${tp}" ${MET}/>`;
+    s += `<path d="M${x0 + L - 8},${cy - Rp + tp}Q${x0 + L + 8},${cy} ${x0 + L - 8},${cy + Rp - tp}Q${x0 + L - 24},${cy} ${x0 + L - 8},${cy - Rp + tp}Z" ${GLS}/>`;
+    s += `<path d="M${x0},${cy}Q${x0 + L * 0.6},${cy} ${x0 + L},${cy + 26}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="6 4"/>` + SK.axis(x0, x0 + L + 30, cy) + SK.gravity(x0 + L + 30, cy - Rp - 40);
+    s += SK.dim(x0, cy + Rp + 22, x0 + L, cy + Rp + 22, `L = ${fq(v.L, 'len', 3)}`) + SK.dim(x0 + L * 0.3, cy, x0 + L * 0.3, cy - Rp, `R = ${fq(v.R, 'len', 3)}`) + SK.txt(x0 + L * 0.5, cy - Rp - 8, `wall t = ${fq(v.t, 'len', 3)}`, 'middle');
+    return s + SK.txt(x0 + L - 10, cy + Rp + 48, `lens ${fq(v.m, 'mass', 3)} at the end; droop ${fq(r.dTot, 'slen', 3)} (exaggerated)`, 'end');
+  }
+};
+
+/* ---------- real-world examples (published figures; anything assumed is said so in the text) ---------- */
+const SRC_ESO_M1 = ['ESO: VLT primary mirror unit', 'https://www.eso.org/sci/facilities/paranal/telescopes/ut/m1unit.html'];
+const SRC_ESO_AO = ['ESO: VLT active optics', 'https://www.eso.org/sci/facilities/paranal/telescopes/ut/actopt.html'];
+const SRC_GEM = ['Gemini: primary mirror support fact sheet', 'https://webarchive.gemini.edu/media/factsheets/mirrorsupport.html'];
+const REAL = {
+  nsup: [
+    { label: 'ESO VLT 8.2 m', desc: '8.2 m Zerodur meniscus, 175 mm thick, held by 150 axial actuators. Allowable sag between supports assumed 50 nm p-v. The calculator asks for more points than ESO uses: the active optics re-shape the mirror continuously, which a passive estimate does not credit.',
+      vals: { D: 8.2, h: 0.175, SE: 0, cell: 'hex', spec: 'pv', E: 90.6e9, nu: 0.24, rho: 2530, delta: 50e-9 }, src: [SRC_ESO_M1, SRC_ESO_AO] },
+    { label: 'Gemini North 8.1 m', desc: '8.1 m ULE meniscus, 200 mm thick, 120 axial actuators. Same assumed 50 nm p-v allowance.',
+      vals: { D: 8.1, h: 0.2, SE: 0, cell: 'hex', spec: 'pv', E: 67.6e9, nu: 0.17, rho: 2205, delta: 50e-9 }, src: [SRC_GEM] },
+    { label: 'Subaru 8.2 m', desc: '8.2 m thin meniscus of zero-expansion glass, about 200 mm thick, on 261 actuators. ULE properties and a 50 nm p-v allowance are assumed.',
+      vals: { D: 8.2, h: 0.2, SE: 0, cell: 'hex', spec: 'pv', E: 67.6e9, nu: 0.17, rho: 2205, delta: 50e-9 }, src: [['Subaru Telescope: active optics with 261 actuators', 'https://subarutelescope.org/en/about/features/4.html']] },
+    { label: 'Keck segment', desc: 'One of the 36 hexagonal segments: 1.8 m across, 75 mm Zerodur, on a 36-point whiffletree. Treated here as a 1.8 m disc with a 50 nm p-v allowance.',
+      vals: { D: 1.8, h: 0.075, SE: 0, cell: 'hex', spec: 'pv', E: 90.6e9, nu: 0.24, rho: 2530, delta: 50e-9 }, src: [['Berkeley Lab: the Keck telescope', 'https://www2.lbl.gov/Science-Articles/Archive/keck-telescope.html']] }],
+  mcg: [
+    { label: 'ESO VLT 8.2 m', desc: '8.2 m Zerodur meniscus, 175 mm thick, f/1.8; ESO gives 22 t. The calculator gives about 23 t because it does not model the central hole.',
+      vals: { D: 8.2, Dh: 0, R1: 2 * 1.76 * 8.2, R2: 2 * 1.76 * 8.2, tc: 0.175, rho: 2530 }, src: [SRC_ESO_M1] },
+    { label: 'Gemini North 8.1 m', desc: '8.1 m ULE meniscus, 200 mm thick; Gemini gives 22.22 t. Radius taken as f/1.8 (the mass hardly depends on it for an equal-radius meniscus); no central hole modelled.',
+      vals: { D: 8.1, Dh: 0, R1: 2 * 1.8 * 8.1, R2: 2 * 1.8 * 8.1, tc: 0.2, rho: 2205 }, src: [SRC_GEM, ['Gemini: primary mirror facts', 'https://webarchive.gemini.edu/media/factsheets/primaryfacts.html']] }],
+  'lens-weight': [
+    { label: 'Thorlabs LA1951', desc: 'N-BK7 plano-convex, Ø25.4 mm, f = 25.4 mm: R = 13.1 mm, centre thickness 11.7 mm, edge 1.8 mm (the calculator should give the same edge).',
+      vals: { D: 25.4e-3, tc: 11.7e-3, R1: 13.1e-3, R2: 0, rho: 2510 }, src: [['Thorlabs catalogue, N-BK7 plano-convex lenses', 'https://www.thorlabs.com/catalogpages/700.pdf']] }],
+  vibration: [
+    { label: 'NASA GEVS workmanship test', desc: 'GEVS component workmanship random vibration: 0.04 g²/Hz from 80 to 500 Hz (6.8 grms overall). Shown for a 2 kg optic on a mount tuned to 200 Hz, inside the flat part of the spectrum, with ζ = 0.05 assumed.',
+      vals: { m: 2, k: 2 * (2 * Math.PI * 200) ** 2, zeta: 0.05, psd: 0.04 }, src: [['NASA GSFC-STD-7000A (GEVS)', 'https://explorers.larc.nasa.gov/2019APSMEX/MO/pdf_files/gsfc-std-7000a_final_3-28-18.pdf']] }],
+};
+
 /* ---------- calculator definitions (all values SI) ---------- */
 const mm = 1e-3, MPa = 1e6, GPa = 1e9, ppm = 1e-6, PPMF = 1.8e-6, YR = 3.15576e7;
 /* stress-corrosion exponent n, Vol. 1 Table 11.6 */
@@ -1305,13 +1627,28 @@ function inputsHTML(c, v) {
     return `<div class="row" data-row="${i.id}">${lab}<div class="fld"><input id="${id}" data-k="${i.id}" inputmode="decimal" autocomplete="off" value="${esc(+toDisp(v[i.id], i.q).toPrecision(6))}"><span>${esc(U(i.q)[0])}</span></div></div>`;
   }).join('');
 }
+let figTab = 's';
+try { figTab = localStorage.getItem('omc-fig') || 's'; } catch (e) { }
+const sketchOf = c => c.sketch || SKETCH[c.id];
+function figHTML(c) {
+  const chart = `<div class="fig" id="figc"><svg id="fig" role="img" aria-label="${esc(c.title)} chart"></svg></div>`;
+  if (!sketchOf(c)) return chart;
+  const t = figTab === 'c' ? 'c' : 's';
+  return `<div class="ftabs" role="tablist" aria-label="Figure"><button type="button" role="tab" data-f="s" aria-selected="${t === 's'}">Construction</button><button type="button" role="tab" data-f="c" aria-selected="${t === 'c'}">Chart</button></div>
+    <div class="fig" id="figs"${t === 's' ? '' : ' hidden'}><svg id="sk" role="img" aria-label="${esc(c.title)} construction sketch"></svg></div>${chart.replace('class="fig" id="figc"', `class="fig" id="figc"${t === 'c' ? '' : ' hidden'}`)}`;
+}
+function realHTML(c) {
+  const list = REAL[c.id];
+  if (!list) return '';
+  return `<section class="real" aria-labelledby="rw-h"><h3 id="rw-h">Real-world examples</h3><div class="rw-list">${list.map((x, i) => `<div class="rw"><div class="rw-t"><b>${esc(x.label)}</b><button type="button" class="btn" data-rw="${i}">Load</button></div><p>${esc(x.desc)}</p><p class="rw-src">Source: ${x.src.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(', ')}</p></div>`).join('')}</div></section>`;
+}
 function renderCalc(c) {
   const v = vals(c);
   main.innerHTML = `<div class="sheet"><div class="head"><div style="flex:1 1 320px"><h2>${esc(c.title)}</h2><div class="ref">${esc(c.ref)}</div></div>
     <div class="acts"><button class="btn btn-primary" id="ex">Load ${esc(c.example.label)}</button><button class="btn" id="rs">Reset</button><button class="btn" id="cp">Copy results</button></div></div>
     <p class="intro">${esc(c.intro)}</p>
     <div class="grid"><form class="inputs" id="inp" autocomplete="off">${inputsHTML(c, v)}</form>
-    <div class="out"><div class="hero" id="hero"></div><div class="fig"><svg id="fig" role="img" aria-label="${esc(c.title)} figure"></svg></div><div class="flags" id="flags"></div><table class="res" id="res"></table></div></div>
+    <div class="out"><div class="hero" id="hero"></div>${figHTML(c)}<div class="flags" id="flags"></div><table class="res" id="res"></table></div></div>${realHTML(c)}
     <div class="method"><div><h4>Method</h4><ul>${c.method.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>${c.notes.length ? `<div><h4>Notes</h4><ul>${c.notes.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>` : ''}</div></div>`;
   const form = document.getElementById('inp');
   form.addEventListener('submit', e => e.preventDefault());
@@ -1330,6 +1667,15 @@ function renderCalc(c) {
     exampleOn = null; save(); refreshFields(c);
   });
   document.getElementById('ex').onclick = () => { Object.assign(v, c.example.vals); exampleOn = c.id; save(); refreshFields(c); };
+  main.querySelectorAll('[data-rw]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.rw; Object.assign(v, REAL[c.id][i].vals); exampleOn = `rw:${c.id}:${i}`; save(); refreshFields(c);
+    document.getElementById('hero').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
+  main.querySelectorAll('.ftabs [data-f]').forEach(b => b.onclick = () => {
+    figTab = b.dataset.f; try { localStorage.setItem('omc-fig', figTab); } catch (e) { }
+    main.querySelectorAll('.ftabs [data-f]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+    document.getElementById('figs').hidden = figTab !== 's'; document.getElementById('figc').hidden = figTab !== 'c';
+  });
   document.getElementById('rs').onclick = () => { store[c.id] = defaults(c); exampleOn = null; save(); renderCalc(c); };
   document.getElementById('cp').onclick = async e => {
     const t = [c.title, ...[...document.querySelectorAll('#res tr')].map(tr => [...tr.cells].map(td => td.textContent).join('\t'))].join('\n');
@@ -1349,18 +1695,21 @@ function update(c) {
   let r;
   try { r = c.compute(v); } catch (e) { r = { error: 'Check the inputs: ' + e.message }; }
   const hero = document.getElementById('hero'), res = document.getElementById('res'), fl = document.getElementById('flags');
-  if (r.error) { hero.innerHTML = `<div class="lab">${esc(r.error)}</div>`; res.innerHTML = ''; fl.innerHTML = ''; document.getElementById('fig').innerHTML = ''; return; }
+  if (r.error) { hero.innerHTML = `<div class="lab">${esc(r.error)}</div>`; res.innerHTML = ''; fl.innerHTML = ''; document.getElementById('fig').innerHTML = ''; const k = document.getElementById('sk'); if (k) k.innerHTML = ''; return; }
   const [hl, hv, hq] = c.hero(r, v);
   const alt = UNITS[hq].US ? `<span class="alt">${esc(nf(hv / UNITS[hq][SYS === 'SI' ? 'US' : 'SI'][1] - 0, 4))} ${esc(UNITS[hq][SYS === 'SI' ? 'US' : 'SI'][0])}</span>` : '';
   hero.innerHTML = `<div class="lab">${esc(hl)}</div><span class="val">${esc(nf(toDisp(hv, hq)))}</span><span class="u">${esc(U(hq)[0])}</span>${alt}`;
   res.innerHTML = c.results(r, v).map(([l, x, q, note, cls]) => `<tr class="${cls || ''}"><td>${esc(l)}</td><td class="v">${esc(nf(toDisp(x, q)))} ${esc(note && q === 'none' ? note : U(q)[0])}</td></tr>`).join('');
   let flags = (c.flags ? c.flags(r, v) : []).map(([t, ok]) => `<div class="flag${ok ? ' ok' : ''}">${esc(t)}</div>`).join('');
   if (exampleOn === c.id) flags = `<div class="flag ok"><b>${esc(c.example.label)} loaded.</b> Book: ${c.example.book.map(b => `${esc(b[0])} ${esc(fq(b[1], b[2]))}`).join('; ')}. Compare with the results here.</div>` + flags;
+  const rw = typeof exampleOn === 'string' && exampleOn.startsWith(`rw:${c.id}:`) && REAL[c.id][+exampleOn.split(':')[2]];
+  if (rw) flags = `<div class="flag ok"><b>${esc(rw.label)} loaded.</b> ${esc(rw.note || 'Published figures where the source gives them; the rest are typical values, so treat the results as an estimate.')}</div>` + flags;
   fl.innerHTML = flags;
-  const svg = document.getElementById('fig');
-  const draw = () => { const W = svg.clientWidth, H = svg.clientHeight; if (W && H) { try { svg.innerHTML = c.draw(W, H, v, r); } catch (e) { svg.innerHTML = ''; console.error('draw', c.id, e); } } };
+  const svg = document.getElementById('fig'), sks = document.getElementById('sk'), sk = sketchOf(c);
+  const paint = (el, f) => { const W = el.clientWidth, H = el.clientHeight; if (W && H) { try { el.innerHTML = f.call(c, W, H, v, r); } catch (e) { el.innerHTML = ''; console.error('draw', c.id, e); } } };
   if (figObs) figObs.disconnect();
-  figObs = new ResizeObserver(draw); figObs.observe(svg);
+  figObs = new ResizeObserver(es => es.forEach(e => paint(e.target, e.target === sks ? sk : c.draw)));
+  figObs.observe(svg); if (sks) figObs.observe(sks);
 }
 
 /* ---------- materials library ---------- */

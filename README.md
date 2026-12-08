@@ -2,7 +2,7 @@
 
 **Live:** https://ehcrea.github.io/opto-mechanical-calculators/
 
-**Status:** v0.4: 49 calculators and a materials library, checked against the books' design examples. v0.4 adds static fatigue and proof testing, stress in cemented and bonded joints, lens stack thermal dimensions, domes under air load and launch, wedges and reflectance, a two-mirror periscope, shock and settling, horizontal-axis edge supports, the Hindle nine-point support, ball-joint breakaway moment, lifting stress, and the Serrurier truss with Airy points. It also fixes a bug present since v0.1: typed inputs and loaded examples did not update the results.
+**Status:** v0.5: 49 calculators and a materials library, checked against the books' design examples. v0.5 adds a labelled construction sketch, drawn live from the inputs, to every calculator that had only a chart (a Construction / Chart switch above the figure), and real-world examples with sources: the VLT, Gemini North, Subaru and Keck primary mirrors, a Thorlabs LA1951 lens and the NASA GEVS workmanship vibration level. v0.4 added static fatigue, bonded-joint stress, lens stack thermal dimensions, domes, wedges, a periscope, shock, edge supports, the Hindle mount, ball joints, lifting stress and the Serrurier truss, and fixed inputs not updating the results.
 
 Browser-based design calculators for opto-mechanical engineering: lens mounting, interface stress, glass fracture, windows, prisms, mirrors and their supports, lightweight mirrors, flexures, lens barrels, athermal mounts, adhesive bonds and random vibration, with a built-in materials library. The equations follow P. R. Yoder Jr. and D. Vukobratovich, *Opto-Mechanical Systems Design*, 4th ed., Vols. 1 and 2 (CRC Press, 2015). Each calculator cites the equation numbers it uses; references without a volume are to Vol. 1.
 
@@ -86,6 +86,7 @@ node tests/calc.test.js
 
 ## Caveats
 
+- Construction sketches are schematic: they show what each input means, not the part to scale. Real-world examples use the figures their sources publish; anything a source does not give (allowable sag, damping, a mirror's radius) is an assumption stated on the card, so those results are estimates, not the makers' own analyses.
 - The window OPD formula (Eq. 6.7) does not reproduce the book's Design Example 6.4; treat that output as an estimate.
 - Book slips found while checking, and how the calculators handle them (Vol. 1 unless marked V2):
   - V2 Eq. 2.16 (open-back flexural rigidity) does not reduce to a solid plate when η = 1; the calculator uses the T-section of Eq. 2.47a.
