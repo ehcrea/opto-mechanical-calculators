@@ -204,6 +204,87 @@ check('DE 11.9', 'sag change (in)', r.dSag / IN, 3.604e-5, 0.01);
 // Sec. 11.3.2 text: ULE, K_IC = 0.7 MPa m^1/2, 350 um flaw -> about 19 MPa with a surface-crack factor of 1.12
 check('11.3.2', 'ULE strength, 350 um flaw (MPa)', C.fracture({ KIC: 0.7e6, c: 350e-6, Y: 1.12 }).sCr / 1e6, 19, 0.02);
 
+
+/* ---------- Phase 3 (Vol. 2) ---------- */
+// V2 DE 1.1 Keck segment error budget (arcsec)
+r = C.errorBudget([0.24, 0.15, 0.10, 0.12, 0.10], 4);
+check('V2 DE 1.1', 'rms of the terms (arcsec)', r.rms, 0.151, 0.003);
+check('V2 DE 1.1', 'rss total (arcsec)', r.rss, 0.338, 0.002);
+
+// V2 DE 1.2 Pyrex mirror, three points at 64.5 %, tilted 45 deg
+r = C.mirrorSag({ CA: 26.3e-3, D: 0.2, h: 0.2 / 6, rho: 2230, E: 6.3e10, nu: 0.2, theta: 45 * C.D2R });
+check('V2 DE 1.2', 'sag in the tilt plane (m)', r.d, 6.7e-9, 0.01);
+
+// V2 DE 2.2 open-back aluminium mirror, eta = 0.27
+r = C.lightweight({ type: 'open', D: 0.5, tF: 0.015, hC: 0.0475, eta: 0.27, tW: 0, B: 0, cell: 'tri', E: 68e9, nu: 0.33, rho: 2700, P: 0, lam: 633e-9, N: 3 });
+check('V2 DE 2.2', 'unit volume V0 (mm)', r.V0 * 1e3, 27.83, 0.001);
+check('V2 DE 2.2', 'lightweighting efficiency (book rounds V0 to 28 mm)', r.eps, 0.552, 0.006);
+check('V2 DE 2.2', 'areal density (kg/m2), book rounds V0', r.rhoA, 75.6, 0.007);
+check('V2 DE 2.2', 'mirror mass (kg)', r.mass, 14.82, 0.005);
+check('V2 DE 2.2', 'solid mirror mass (kg)', r.massSolid, 33.08, 0.003);
+
+// V2 DE 2.3 quilting: face sheet for B = 61.16 mm, and the core height for 50 kg (book uses eta = 0.179)
+check('V2 DE 2.3', 'face sheet for 0.05 wave quilting (mm)', C.quiltFace({ psi: 0.00151, nu: 0.17, P: 2000, B: 0.06116, E: 72e9, dC: 3.165e-8 }) * 1e3, 6.0, 0.003);
+r = C.lightweight({ type: 'open', D: 1, tF: 0.006, hC: 0.1, eta: 0.179, tW: 0.006, B: 0.06116, cell: 'tri', E: 72e9, nu: 0.17, rho: 2190, P: 2000, lam: 633e-9, N: 3, mMax: 50 });
+check('V2 DE 2.3', 'core height for 50 kg (m)', r.hCmax, 0.129, 0.01);
+check('V2 DE 2.3', 'quilting at B = 61.16 mm (m)', r.dC, 3.165e-8, 0.003);
+
+// V2 DE 2.4 BTA-6, hexagonal cells, lambda/20 at 550 nm
+r = C.supportsN({ D: 6, h: 0.6, rho: 2230, E: 63e9, nu: 0.2, gamma: 9.7e-3, delta: 27.5e-9, SE: 0 });
+check('V2 DE 2.4', 'number of supports', r.N, 55.6, 0.01);
+
+// V2 DE 2.7 ESO VLT meniscus, CG from the edge and from the vertex
+r = C.mirrorCG({ D: 8.2, Dh: 0, R1: 2 * 1.76 * 8.2, R2: 2 * 1.76 * 8.2, tc: 0.175, rho: 2530 });
+check('V2 DE 2.7', 'CG from the front edge, exact (mm)', r.cgRim * 1e3, 233.0, 0.01);
+check('V2 DE 2.7', 'CG from the front edge, Eq. 2.43 (mm)', r.cgApprox * 1e3, 233.0, 0.001);
+check('V2 DE 2.7', 'CG in front of the vertex (mm)', -r.cg * 1e3, 58.2, 0.02);
+
+// V2 DE 4.2 single ring, DE 4.3 three points with a central hole
+r = C.ringSupport({ type: 'ring', D: 1, Dh: 0.3, h: 0.125, rho: 2230, E: 63e9, nu: 0.2 });
+check('V2 DE 4.2', 'optimum ring radius (m)', r.r2, 0.358, 0.002);
+check('V2 DE 4.2', 'p-v sag on the ring (m)', r.dOpt, 22.1e-9, 0.01);
+r = C.ringSupport({ type: 'three', D: 0.5, Dh: 0.15, h: 0.1, rho: 2230, E: 63e9, nu: 0.2 });
+check('V2 DE 4.3', 'optimum three-point radius (mm)', r.r2 * 1e3, 159, 0.003);
+check('V2 DE 4.3', 'sag with shear, Eq. 4.9 (m)', r.dOpt, 79.1e-9, 0.002);
+check('V2 Tab 4.2', 'polynomial Cs, N = 3 at 0.645', C.csPoly(C.CS3, 0.645), 0.316, 0.002);
+
+// V2 DE 1.8-1.10 thermal effects
+r = C.thermalMirror({ a: 23e-6, D: 0.15, h0: 0.015, R: 1.2, dTz: 3, dT0: 67, dA: 0, k: 167, rho: 2700, cp: 896 });
+check('V2 DE 1.8', 'spherical from axial gradient (m)', r.sph, 12.6e-9, 0.003);
+r = C.thermalMirror({ a: 23e-6, D: 0.15, h0: 0.075, R: 1.2, dTz: 3 * 0.075 / 0.015, dT0: 67, dA: 0, k: 167, rho: 2700, cp: 896 });
+check('V2 DE 1.8', 'focus shift, book puts r for h0 (m)', r.focus, -8.5e-6, 0.005);
+r = C.thermalMirror({ a: 23e-6, D: 0.15, h0: 0.025, R: 0, dTz: 0, dT0: 67, dA: 30e-9, k: 167, rho: 2700, cp: 896 });
+check('V2 DE 1.9', 'surface sag from CTE anisotropy (m)', r.aniso, 226e-9, 0.002);
+r = C.thermalMirror({ a: 7.1e-6, D: 2.5, h0: 0.3, R: 25, dTz: 10, dT0: 0, dA: 0, k: 1.11, rho: 2510, cp: 858 });
+check('V2 DE 1.10', 'thermal time constant (h)', r.tau / 3600, 4.915, 0.002);
+check('V2 DE 1.10', 'spherical from 10 K gradient (m)', r.sph, 0.114e-6, 0.015);
+
+// V2 DE 7.1, 7.2 spotting-scope barrel
+r = C.barrel({ m: 0.3, L: 0.18, R: 0.03, t: 0.9e-3, E: 69e9, nu: 0.33, rho: 2700, delta: 25e-6 });
+check('V2 DE 7.1', 'wall for 25 um (m)', r.tReq, 39e-6, 0.01);
+check('V2 DE 7.1', 'bending deflection, 0.9 mm wall (m)', r.dB, 1.1e-6, 0.02);
+check('V2 DE 7.1', 'with shear (m)', r.dBS, 1.3e-6, 0.02);
+check('V2 DE 7.2', 'fundamental frequency (Hz)', r.fn, 437, 0.01);
+
+// V2 DE 7.3 CTI truss, DE 7.4 defocus, DE 7.5 athermal doublet mount
+r = C.truss({ aL: 9.9e-6, aB: 23.6e-6, aH: 15e-9, b: 1 });
+check('V2 DE 7.3', 'side / base L/b', r.Lb, 0.772, 0.001);
+r = C.defocus({ type: 'single', f1: 0.1, dG1: 4.33e-6, aM: 23.6e-6, a1: 0, a2: 1, dT: 40 });
+check('V2 DE 7.4', 'defocus in aluminium (mm)', r.defocus * 1e3, 0.0770, 0.002);
+// The book prints alpha = 8.5e-6 in the stainless line but its arithmetic (0.0396 mm) uses 9.9e-6.
+r = C.defocus({ type: 'single', f1: 0.1, dG1: 4.33e-6, aM: 9.9e-6, a1: 0, a2: 1, dT: 40 });
+check('V2 DE 7.4', 'defocus in stainless (mm)', r.defocus * 1e3, 0.0222, 0.005);
+r = C.defocus({ type: 'doublet', f1: 0.06, f2: -0.15, d: 0.05e-3, dG1: -4.33e-6, dG2: -3.33e-6, aM: 0, a1: 1.26e-6, a2: 23.6e-6, dT: 20 });
+check('V2 DE 7.5', 'doublet thermal defocus coefficient', r.dG * 1e6, -4.997, 0.002);
+check('V2 DE 7.5', 'L2 aluminium length (mm)', r.L2 * 1e3, -28.008, 0.003);
+check('V2 DE 7.5', 'L1 Invar length (mm)', r.L1 * 1e3, 128.008, 0.003);
+
+// V2 DE 7.6 tangential spider for a 10 kg secondary
+r = C.spider({ m: 10, n: 3, delta: 2.5e-6, h: 2.5e-3, L: 0.25, r: 0.25, E: 69e9, rho: 2700 });
+check('V2 DE 7.6', 'vane stiffness (N/m)', r.kt, 26.2e6, 0.003);
+check('V2 DE 7.6', 'vane depth b (mm)', r.b * 1e3, 38, 0.005);
+check('V2 DE 7.6', 'theta/T (rad/N m)', r.thetaT, 204e-9, 0.003);
+
 console.log(rows.join('\n'));
 console.log(`\n${pass} passed, ${fail} failed`);
 if (typeof process !== 'undefined') process.exitCode = fail ? 1 : 0;

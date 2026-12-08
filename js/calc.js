@@ -382,8 +382,138 @@ function leaf({ L, b, t, E, nu, F }) {
     tau: F / (b * t), sigma: 6 * F * L / (t * b * b), sigmaOut: 6 * F * L / (b * t * t), areaRatio };  // Eqs. 10.10, 10.11
 }
 
+/* ===================== Phase 3 (Vol. 2) ===================== */
+
+/* K1. Error budget (V2 Eqs. 1.1a, 1.1b, 1.2, Table 1.2). terms = individual errors in any one unit. */
+const CRMS = { rule: 4, defocus: 3.5, sa3: 13.4, sa5: 57.1, coma: 8.6, astig: 5.0, random: 5.0 };
+function errorBudget(terms, C) {
+  const a = terms.filter(x => isFinite(x) && x !== 0), ss = a.reduce((s, x) => s + x * x, 0);
+  return { n: a.length, rss: Math.sqrt(ss), rms: a.length ? Math.sqrt(ss / a.length) : 0, sum: a.reduce((s, x) => s + Math.abs(x), 0),
+    pv: C * Math.sqrt(ss), shares: terms.map(x => ss ? x * x / ss : 0) };
+}
+
+/* K2. Self-weight sag of a solid mirror on a given support (V2 Eqs. 1.10, 1.11, 2.11, Table 1.4). rho = mass density. */
+function mirrorSag({ CA, D, h, rho, E, nu, theta, allow }) {
+  const r = D / 2, k = rho * G0 * (1 - nu * nu) / E * 12 / (h * h) * r ** 4;
+  const dA = CA * k, d = dA * Math.cos(theta);
+  return { dA, d, hReq: allow > 0 ? h * Math.sqrt(dA / allow) : null, fn: Math.sqrt(G0 / dA) / (2 * Math.PI), mass: rho * Math.PI * r * r * h, aspect: D / h };
+}
+
+/* K3. Number of axial support points (V2 Eq. 2.33, Table 2.3; Bely categories Table 2.2). SE = V0/I0 (1/m²), 0 = solid of thickness h. */
+function supportsN({ D, h, rho, E, nu, gamma, delta, SE }) {
+  const se = SE > 0 ? SE : 12 / (h * h);
+  const N = Math.PI / 4 * D * D * Math.sqrt(gamma * rho * G0 * (1 - nu * nu) / E * se / delta);
+  return { N, Nint: Math.ceil(N), perM2: N / (Math.PI * D * D / 4), bely: h ** 3 / (D * D), couder: D ** 4 / (h * h) };
+}
+
+/* K4. Optimum support radius and sag on it (V2 Eqs. 4.4-4.10, Tables 4.2, 4.3). r1 = D/2, r0 = hole radius. rho = mass density. */
+const CS3 = [1.4479, -5.5228, 30.203, -90.853, 115.83, -55.955, 6.1621], CS6 = [1.3030, -2.2425, 3.6934, 7.7029, -67.613, 105.83, -47.872];
+const csPoly = (c, x) => c.reduce((s, a, i) => s + a * x ** i, 0);
+function ringSupport({ type, D, Dh, h, rho, E, nu, ratio }) {
+  const r1 = D / 2, x = Dh / D, w = rho * G0, base = w * (1 - nu * nu) / E * 12 / (h * h) * r1 ** 4;  // = ρg(1−ν²)/E · V0/I0 · r⁴
+  let opt, dOpt, dEq46 = null;
+  if (type === 'ring') { opt = 0.326 * x * x + 0.0143 * x + 0.682; dOpt = 0.00238 * base * Math.exp(-((x - 0.05) ** 2) / 0.115); }
+  else if (type === 'six') { opt = 0.681 + 0.034 * x; dOpt = 0.0311 / 12 * base; }
+  else {
+    opt = 0.6443 + 0.0445 * x - 0.2296 * x * x;
+    dOpt = r1 * r1 * w / E * (0.3 * (1 - nu * nu) * (r1 / h) ** 2 + 0.13 * (12 + 11 * nu));  // Eq. 4.9 with shear
+    dEq46 = 0.3160 / 12 * base;
+  }
+  const c = type === 'six' ? CS6 : type === 'three' ? CS3 : null;
+  return { opt, r2: opt * r1, dOpt, dEq46, dUser: c && ratio > 0 ? csPoly(c, ratio) / 12 * base : null, csUser: c && ratio > 0 ? csPoly(c, ratio) : null, holeOK: x <= 0.5 };
+}
+
+/* K7. Lightweight mirror (V2 Eqs. 2.6-2.10, 2.45-2.61). type 'open' | 'sandwich'. eta = 0 computes the rib solidity from tW and B. */
+const PSI_CELL = { tri: 0.00151, square: 0.00126, hex: 0.00111 };
+function lightweight({ type, D, tF, hC, tW, B, eta, cell, E, nu, rho, P, lam, N, mMax }) {
+  const et = eta > 0 ? eta : tW * (2 * B + tW) / (B + tW) ** 2;                                   // Eq. 2.50
+  const sw = type === 'sandwich', t = sw ? 2 * tF + hC : tF + hC, V0 = sw ? 2 * tF + et * hC : tF + et * hC; // Eqs. 2.8, 2.53
+  let I0;
+  if (sw) I0 = ((2 * tF + hC) ** 3 - (1 - et) * hC ** 3) / 12;                                    // ribs smeared over the core (Eq. 2.54 prints 1 − η/2)
+  else { const NA = (tF * tF / 2 + et * hC * (tF + hC / 2)) / V0;                                  // smeared T-section (Eq. 2.47a with t_FB = 0)
+    I0 = tF ** 3 / 12 + tF * (NA - tF / 2) ** 2 + et * hC ** 3 / 12 + et * hC * (tF + hC / 2 - NA) ** 2; }
+  const A = Math.PI * D * D / 4, G = E / (2 * (1 + nu)), DF = E * I0 / (1 - nu * nu), q = rho * G0 * V0, r = D / 2;
+  let A0, SC;
+  if (sw) { A0 = (2 * (B + tW) * tF + hC * tW) / (B + tW); SC = 1 / (1 + 4 * tF / (et * hC)); }     // Eqs. 2.58, 2.59
+  else { const M = B * tF / ((tF + hC) * tW), NM = B / (tF + hC), u = 10 * (1 + nu) * (1 + 4 * M) ** 2;  // Eqs. 2.17-2.25
+    A0 = ((B + tW) * tF + hC * tW) / (B + tW);
+    SC = u / ((12 + 96 * M + 276 * M * M + 192 * M ** 3) + (nu * (11 + 88 * M) + 248 * M * M + 216 * M ** 3) + 30 * NM * NM * (M + M * M) + 10 * nu * NM * NM * (4 * M + 5 * M * M + M ** 3)); }
+  const bend = 0.025 * q * r ** 4 / DF * (3 / N) ** 2, shear = 0.65 * q * r * r / (SC * G * A0) * (3 / N); // Eq. 2.56
+  const dS = 0.025 * q * r ** 4 / (E * V0 ** 3 / (12 * (1 - nu * nu))) * (3 / N) ** 2;              // solid of equal weight (bending only)
+  const psi = PSI_CELL[cell] || PSI_CELL.tri, dC = psi * 12 * (1 - nu * nu) * P * B ** 4 / (E * tF ** 3); // Eq. 2.60
+  const x = 4 * Math.PI ** 2 * (dC / (2 * lam)) ** 2, SR = 1 - x / ((1 - 2 * Math.PI ** 2 * (dC / (2 * lam)) ** 2) * (1 - x)); // Eq. 2.61
+  return { eta: et, t, V0, I0, tB: Math.cbrt(12 * I0), SE: V0 / I0, eps: 1 - V0 / t, rhoA: rho * V0, mass: rho * V0 * A, massSolid: rho * t * A,
+    bend, shear, dPV: bend + shear, dSolidEqW: dS, dC, SR, psi, hCmax: mMax > 0 ? ((mMax / (rho * A)) - (sw ? 2 * tF : tF)) / et : null,
+    fn: Math.sqrt(G0 / (bend + shear)) / (2 * Math.PI) };
+}
+const quiltFace = ({ psi, nu, P, B, E, dC }) => Math.cbrt(12 * psi * (1 - nu * nu) * P * B ** 4 / (dC * E)); // Eq. 2.12
+
+/* K9. Mirror volume, mass and CG by integration over the radius (exact for spherical surfaces), with the meniscus approximations
+   of V2 Eqs. 2.42-2.43. R1 > 0: concave front; R2 > 0: back curved the same way (meniscus); 0 = flat. z is measured from the
+   front vertex toward the back. */
+function mirrorCG({ D, Dh, R1, R2, tc, rho }) {
+  const r1 = D / 2, r0 = Dh / 2, n = 400, zF = r => -sag(R1, r), zB = r => tc - sag(R2, r);
+  if ((R1 && Math.abs(R1) < r1) || (R2 && Math.abs(R2) < r1)) return { error: 'A surface radius is smaller than the mirror radius.' };
+  let V = 0, Mz = 0, tmin = Infinity;
+  for (let i = 0; i < n; i++) {
+    const r = r0 + (r1 - r0) * (i + 0.5) / n, dr = (r1 - r0) / n, t = zB(r) - zF(r);
+    tmin = Math.min(tmin, t); const dV = 2 * Math.PI * r * t * dr; V += dV; Mz += dV * (zF(r) + zB(r)) / 2;
+  }
+  if (tmin <= 0) return { error: 'The surfaces cross: the mirror is thinner than zero somewhere.' };
+  const cg = Mz / V, zRim = zF(r1), fno = R1 ? Math.abs(R1) / (2 * D) : Infinity, zeta = D / tc;
+  return { V, mass: rho * V, cg, cgRim: cg - zRim, tEdge: zB(r1) - zF(r1), sag1: sag(R1, r1), fno, zeta,
+    massApprox: Math.PI / 4 * rho * D ** 3 / zeta * (1 + (isFinite(fno) ? 1 / (128 * fno * fno) : 0)),    // Eq. 2.42
+    cgApprox: isFinite(fno) ? D / 2 * (16 * fno + zeta) / (16 * fno * zeta) : null };                    // Eq. 2.43 (from the rim)
+}
+
+/* K10/K11. Thermal effects in a mirror (V2 Eqs. 1.35-1.50). dTz = front-to-back difference, dT0 = soak change. */
+function thermalMirror({ a, D, h0, R, dTz, dT0, dA, k, rho, cp }) {
+  const r = D / 2, C3 = dTz / h0, C0 = dT0;
+  const sph = a * C3 * r ** 4 / (8 * R * R);                                   // Eq. 1.39, first term
+  const focus = R ? a * r * r / 2 * (C3 * h0 / R - C3 + C0 / R) : a * r * r / 2 * (-C3); // Eq. 1.39 focus term
+  const aniso = r * r / (2 * h0) * dA * dT0;                                    // Eq. 1.47
+  const Dth = k / (rho * cp), tau = h0 * h0 / (Math.PI ** 2 * Dth);             // Eqs. 1.48, 1.49
+  return { C3, sph, focus, aniso, Dth, tau, t99: 4.605 * tau };
+}
+
+/* L1. Lens barrel as a thin-walled cantilever tube (V2 Eqs. 7.2-7.3, 7.12-7.15). m = load mass at distance L. */
+function barrel({ m, L, R, t, E, nu, rho, delta }) {
+  const W = m * G0;
+  const tReq = W * L ** 3 / (3 * Math.PI * E * R ** 3 * delta);                                    // Eq. 7.2
+  const dB = W * L ** 3 / (3 * Math.PI * E * R ** 3 * t);                                          // Eq. 7.3
+  const dBS = W * L / (Math.PI * R * t * E) * ((4 + nu) / 2 + (L / R) ** 2 / 3);                   // Eq. 7.12
+  const dG = rho * G0 / (4 * E) * (L / R) ** 2 * L * L;                                            // Eq. 7.14
+  const f = d => Math.sqrt(G0 / d) / (2 * Math.PI);                                                // Eq. 7.15
+  return { tReq, dB, dBS, dG, dTot: dBS + dG, fn: f(dBS), fnTot: f(dBS + dG), mass: 2 * Math.PI * R * t * L * rho, shearShare: 1 - dB / dBS };
+}
+
+/* L2/L3. Thermal defocus of a thin lens or thin doublet in a barrel, and a two-material athermal mount (V2 Eqs. 7.24-7.31). */
+function defocus({ type, f1, f2, d, dG1, dG2, aM, a1, a2, dT }) {
+  const dbl = type === 'doublet', f = dbl ? f1 * f2 / (f1 + f2 - d) : f1;
+  const dG = dbl ? f / f1 * dG1 + f / f2 * dG2 : dG1;                       // Eq. 7.27
+  const df = dG * f * dT, dL = aM * f * dT;                                 // Eq. 7.24
+  const L2 = a1 !== a2 ? f * (a1 - dG) / (a1 - a2) : null;                  // Eq. 7.31
+  return { f, dG, df, dL, defocus: dL - df, L2, L1: L2 != null ? f - L2 : null };
+}
+
+/* L4. Planar athermal truss (V2 Eqs. 7.18-7.19): side members αL, base αB, target vertex-to-base expansion αH. */
+function truss({ aL, aB, aH, b }) {
+  const q = (aB - aH) / (aL - aH);
+  if (!(q > 0)) return { error: 'No real solution: the target CTE must lie outside the range between the side and base CTEs.' };
+  const Lb = 0.5 * Math.sqrt(q), hb2 = Lb * Lb - 0.25;
+  if (hb2 <= 0) return { error: 'The sides come out shorter than half the base: no triangle is possible. Swap the materials.' };
+  return { Lb, hb: Math.sqrt(hb2), L: Lb * b, h: Math.sqrt(hb2) * b };
+}
+
+/* L6. Tangential spider vanes for a secondary mirror (V2 Eqs. 7.36-7.37, DE 7.6). */
+function spider({ m, n, delta, h, L, r, E, rho }) {
+  const W = m * G0, kt = 2 * W / (n * delta), b = L * kt / (h * E);
+  return { kt, b, thetaT: 1 / (n * r * r * kt), kRot: n * r * r * kt, fn: Math.sqrt(G0 / delta) / (2 * Math.PI), mass: n * b * h * L * rho };
+}
+
 const OMC = { G0, D2R, sag, lensMass, lensPreload, retainer, elastomer, elastomerDecenter, contactStress, radialThermal,
   preloadK3, weibull, weibullStress, windowCalc, pressureFromAccel, pressureFromMach, plateShift, prism, bond, bondAccel, miles, merit,
   flange, clips, straddle, resilientPad, spacer, padStress, offsetBend, fracture, selfWeight, selfWeightThickness, porroField,
-  footprint, strut, cls, leaf };
+  footprint, strut, cls, leaf, CRMS, errorBudget, mirrorSag, supportsN, ringSupport, csPoly, CS3, CS6, PSI_CELL, lightweight, quiltFace,
+  mirrorCG, thermalMirror, barrel, defocus, truss, spider };
 if (typeof module !== 'undefined') module.exports = OMC;

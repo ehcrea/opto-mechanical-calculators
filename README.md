@@ -2,9 +2,9 @@
 
 **Live:** https://ehcrea.github.io/opto-mechanical-calculators/
 
-**Status:** v0.2: 26 calculators and a materials library, checked against the book's design examples. v0.2 adds flange retainers, spring clips, spacers, pad stresses, offset-contact bending, fracture mechanics, the Porro TIR field, prism clamps, mirror self-weight sag, beam footprints, struts and flexures.
+**Status:** v0.3: 37 calculators and a materials library, checked against the books' design examples. v0.3 adds the large-mirror and structures methods of Vol. 2: error budgets, mirror sag on its support, number of supports, optimum support radius, lightweight mirrors, mirror mass and CG, thermal distortion, lens barrels, thermal defocus and athermal mounts, athermal trusses and tangential spiders.
 
-Browser-based design calculators for opto-mechanical engineering: lens mounting, interface stress, glass fracture, windows, prisms, mirrors, flexures, adhesive bonds and random vibration, with a built-in materials library. The equations follow P. R. Yoder Jr. and D. Vukobratovich, *Opto-Mechanical Systems Design*, 4th ed., Vol. 1 (CRC Press, 2015). Each calculator cites the equation numbers it uses.
+Browser-based design calculators for opto-mechanical engineering: lens mounting, interface stress, glass fracture, windows, prisms, mirrors and their supports, lightweight mirrors, flexures, lens barrels, athermal mounts, adhesive bonds and random vibration, with a built-in materials library. The equations follow P. R. Yoder Jr. and D. Vukobratovich, *Opto-Mechanical Systems Design*, 4th ed., Vols. 1 and 2 (CRC Press, 2015). Each calculator cites the equation numbers it uses; references without a volume are to Vol. 1.
 
 SI and US units, light and dark themes, printable, installable as an app that works offline, and every calculation can be shared as a link.
 
@@ -39,6 +39,17 @@ SI and US units, light and dark themes, printable, installable as an app that wo
 | Flexures | Strut stiffness: plain, stepped, blade-ended | Sec. 10.3.1, Eqs. 10.1–10.5, DE 10.2–10.4 |
 | | Two-hole flexure hinge | Eqs. 10.12–10.19, DE 10.5 |
 | | Leaf and folded leaf spring | Eqs. 10.6–10.11, 10.21–10.27, DE 10.6 |
+| Large mirrors (Vol. 2) | Error budget: rss, rms, p–v by error shape | V2 Eqs. 1.1–1.2, Tables 1.1–1.2, DE 1.1 |
+| | Mirror sag on ten support types, at any angle | V2 Eqs. 1.10–1.11, Table 1.4, DE 1.2 |
+| | Number of axial support points, Bely category | V2 Eqs. 2.31–2.33, Tables 2.2–2.3, DE 2.4 |
+| | Optimum ring, three- and six-point support radius | V2 Eqs. 4.4–4.10, Tables 4.2–4.3, DE 4.2–4.3 |
+| | Lightweight mirror: open back or sandwich, sag on N points, quilting | V2 Eqs. 2.6–2.26, 2.45–2.61, DE 2.2–2.3 |
+| | Mirror mass and centre of gravity | V2 Eqs. 2.42–2.43, DE 2.7 |
+| | Thermal distortion and thermal time constant | V2 Eqs. 1.35–1.50, DE 1.8–1.10 |
+| Structures (Vol. 2) | Lens barrel: wall, droop with shear, frequency | V2 Eqs. 7.2–7.15, DE 7.1–7.2 |
+| | Thermal defocus and two-material athermal mount | V2 Eqs. 7.24–7.31, DE 7.4–7.5 |
+| | Athermal truss | V2 Eqs. 7.18–7.19, DE 7.3 |
+| | Tangential spider vanes | V2 Eqs. 7.36–7.37, DE 7.6 |
 
 ## Validation
 
@@ -48,7 +59,7 @@ SI and US units, light and dark themes, printable, installable as an app that wo
 node tests/calc.test.js
 ```
 
-94 checks pass. The largest difference is 3.2% in DE 9.5, where the book uses 5m + 2; all others are within 2.5% (the book's own rounding). Every calculator in the page also has a button that loads its book example.
+132 checks pass. The largest difference is 3.2% in DE 9.5, where the book uses 5m + 2; all others are within 2.5% (the book's own rounding). Every calculator in the page also has a button that loads its book example.
 
 ## Files
 
@@ -64,7 +75,13 @@ node tests/calc.test.js
 ## Caveats
 
 - The window OPD formula (Eq. 6.7) does not reproduce the book's Design Example 6.4; treat that output as an estimate.
-- Book slips found while checking, and how the calculators handle them:
+- Book slips found while checking, and how the calculators handle them (Vol. 1 unless marked V2):
+  - V2 Eq. 2.16 (open-back flexural rigidity) does not reduce to a solid plate when η = 1; the calculator uses the T-section of Eq. 2.47a.
+  - V2 DE 2.3 uses η = 0.179 where Eq. 2.50 gives 0.171 for its rib and cell size.
+  - V2 Tables 4.2 and 4.3 disagree for six points: the polynomial gives about 0.10 at the optimum radius, the table 0.0311. The optimum uses the table and the calculator warns.
+  - V2 DE 1.8 puts r in place of h0 in the focus term (−8.5 µm; with h0 it is −9.2 µm).
+  - V2 DE 7.3 prints h/b = 0.500; its own L/b = 0.772 gives 0.588.
+  - V2 DE 7.4 prints α = 8.5 ppm/K for stainless but computes with 9.9 ppm/K, and gives δ_G of BK7 as +4.33 ppm/K where DE 7.5 uses −4.33 ppm/K.
   - Eq. 9.20 (DE 9.5) prints 5m + 2 where Roark has 5m + 1; the calculator uses Roark.
   - DE 9.6 uses t = 3.333 in. in its arithmetic although the plate is 4 in. thick.
   - DE 8.1 prints a wrong coefficient in its intermediate CCM value; its pad diameter (0.94 in.) is right and is reproduced.

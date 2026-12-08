@@ -23,6 +23,9 @@ const UNITS = {
   ang: { SI: ['°', Math.PI / 180] }, hz: { SI: ['Hz', 1] }, g: { SI: ['g', 1] }, psd: { SI: ['g²/Hz', 1] },
   rstiff: { SI: ['N·m/rad', 1], US: ['lbf·in/rad', LBF * IN] },
   kic: { SI: ['MPa·√m', 1e6], US: ['ksi·√in', 1e3 * PSI * Math.sqrt(IN)] },
+  se: { SI: ['1/m²', 1], US: ['1/in²', 1 / (IN * IN)] }, adens: { SI: ['kg/m²', 1], US: ['lb/ft²', LB / 0.09290304] },
+  time: { SI: ['h', 3600] }, cond: { SI: ['W/(m·K)', 1], US: ['BTU/(h·ft·°F)', 1.730735] }, cp: { SI: ['J/(kg·K)', 1], US: ['BTU/(lb·°F)', 4186.8] },
+  rcompl: { SI: ['µrad/(N·m)', 1e-6], US: ['µrad/(lbf·in)', 1e-6 / (LBF * IN)] },
   none: { SI: ['', 1] }, pct: { SI: ['%', 0.01] }, waves: { SI: ['waves', 1] }
 };
 let SYS = 'SI';
@@ -659,6 +662,172 @@ const CALCS = [
   method: ['W = D + 2L·tan α (Eq. 9.6)', 'E = W·cos α / [2 sin(θ − α)], F = W·cos α / [2 sin(θ + α)] (Eqs. 9.7–9.8)', 'A = E + F, G = A/2 − F (Eqs. 9.9–9.10); B = A·W / √(A² − 4G²) (Eq. 9.11)'],
   notes: ['With α = 0 the print is W/sin θ long and W wide, centred on the axis.'] },
 
+{ id: 'budget', group: 'Large mirrors', title: 'Error budget', ref: 'Vol. 2 Eqs. 1.1a–1.2, Tables 1.1–1.2, Design Example 1.1',
+  intro: 'Combine independent errors by root-sum-square, and convert between rms and peak-to-valley for the expected error shape.',
+  inputs: [{ id: 'C', label: 'Error shape for p–v / rms', type: 'select', def: 'rule', opts: [['rule', 'Rule of thumb (4)'], ['defocus', 'Defocus (3.5)'], ['sa3', 'Third-order spherical (13.4)'], ['sa5', 'Fifth-order spherical (57.1)'], ['coma', 'Coma (8.6)'], ['astig', 'Astigmatism (5.0)'], ['random', 'Smooth random (≈ 5)']] },
+    { h: 'Errors (any one unit, 0 = unused)' }, ...[0.24, 0.15, 0.1, 0.12, 0.1, 0, 0, 0].map((d, i) => ({ id: 'e' + (i + 1), label: 'Error ' + (i + 1), q: 'none', def: d }))],
+  example: { label: 'Design Example 1.1', vals: { e1: 0.24, e2: 0.15, e3: 0.1, e4: 0.12, e5: 0.1, e6: 0, e7: 0, e8: 0 }, book: [['rss', 0.338, 'none'], ['rms', 0.151, 'none']] },
+  compute: v => OMC.errorBudget([1, 2, 3, 4, 5, 6, 7, 8].map(i => v['e' + i]), OMC.CRMS[v.C]),
+  hero: r => ['Root-sum-square total', r.rss, 'none'],
+  results: r => [['Number of errors', r.n, 'none'], ['rss total (Eq. 1.1b)', r.rss, 'none'], ['rms of the errors (Eq. 1.1a)', r.rms, 'none'], ['Arithmetic sum (worst case)', r.sum, 'none'],
+    ['p–v if the rss is an rms figure (Eq. 1.2)', r.pv, 'none'], ['Largest share of the rss²', Math.max(...r.shares), 'pct']],
+  flags: r => [[Math.max(...r.shares) > 0.5 ? 'One error dominates the budget: tightening the others gains little.' : 'No single error dominates the budget.', Math.max(...r.shares) <= 0.5]],
+  draw(W, H, v, r) {
+    const items = [1, 2, 3, 4, 5, 6, 7, 8].map(i => [`Error ${i} · ${nf(r.shares[i - 1] * 100, 2)} %`, Math.abs(v['e' + i]), r.shares[i - 1] === Math.max(...r.shares)]).filter(x => x[1] > 0);
+    return items.length ? hbars(W, H, items, 'none', ['rss', r.rss]) : '';
+  },
+  method: ['rss: δ = √(Σ δ_i²) (Eq. 1.1b); rms of n values: √(Σ δ_i² / n) (Eq. 1.1a)', 'p–v ≈ C·rms, with C from Table 1.2 for the error shape, or 4 as a rule of thumb (Eq. 1.2)', 'A mirror doubles a surface error in the reflected wavefront.'],
+  notes: ['rss assumes the errors are independent; correlated errors add linearly.', 'Use one unit for all the errors (waves, nm, arcsec, µm); the results are in the same unit.'] },
+
+{ id: 'msag', group: 'Large mirrors', title: 'Mirror sag on its support', ref: 'Vol. 2 Eqs. 1.10–1.11, 2.11, Table 1.4, Design Example 1.2',
+  intro: 'Self-weight sag of a solid mirror for ten support geometries, at any angle to gravity, with the thickness for an allowable sag.',
+  inputs: [{ id: 'sup', label: 'Support', type: 'select', def: '0.0263', opts: [['0.00232', 'Ring at 68 % of D'], ['0.00259', '6 points at 68 %'], ['0.0156', 'Edge clamped'], ['0.0263', '3 points at 64.5 %'], ['0.0269', '3 points at 66.7 %'], ['0.0299', '3 points at 70.7 %'], ['0.0658', 'Edge simply supported'], ['0.0786', 'Along a diameter (scan mirror)'], ['0.0972', 'Central stalk'], ['0.113', '3 points at the edge']] },
+    { mat: 'gl', label: 'Mirror material', cats: GLASS.concat(METAL), map: { E: 'E', nu: 'nu', rho: 'rho' } },
+    { h: 'Mirror' }, { id: 'D', label: 'Diameter', q: 'len', def: 200 * mm }, { id: 'h', label: 'Thickness', q: 'len', def: 33.333 * mm }, { id: 'theta', label: 'Axis angle to gravity', q: 'ang', def: 0, note: '0 = axis vertical' },
+    { h: 'Material' }, { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 63 * GPa }, { id: 'nu', label: 'Poisson ratio', q: 'none', def: 0.2 }, { id: 'rho', label: 'Density', q: 'dens', def: 2230 },
+    { h: 'Requirement' }, { id: 'lam', label: 'Wavelength', q: 'slen', def: 0.6328e-6 }, { id: 'allow', label: 'Allowable sag', q: 'slen', def: 0.6328e-6 / 20 }],
+  example: { label: 'Design Example 1.2', vals: { sup: '0.0263', D: 200 * mm, h: 200 * mm / 6, theta: 45 * D2R, E: 6.3e10, nu: 0.2, rho: 2230, lam: 633.3e-9 }, book: [['sag in the tilt plane', 6.7e-9, 'slen']] },
+  compute: v => OMC.mirrorSag({ ...v, CA: +v.sup }),
+  hero: r => ['Sag at this angle', r.d, 'slen'],
+  results: (r, v) => [['Sag at this angle', r.d, 'slen', '', r.d > v.allow ? 'bad' : 'good'], ['In waves (surface)', r.d / v.lam, 'waves'], ['Sag with the axis vertical', r.dA, 'slen'],
+    ['Thickness for the allowable sag (axis vertical)', r.hReq, 'len'], ['Natural frequency from the sag (Eq. 2.11)', r.fn, 'hz'], ['Mass', r.mass, 'mass'], ['Aspect ratio D/h', r.aspect, 'none']],
+  flags: (r, v) => [r.aspect < 6 ? ['Aspect ratio below 6: shear adds sag that plate theory misses, most of all on many-point supports (Sec. 1.4).', false] : [r.d > v.allow ? 'Sag exceeds the allowable: change the support, thicken the mirror or lightweight it.' : 'Sag is within the allowable.', r.d <= v.allow]],
+  draw(W, H, v, r) {
+    const o = this.inputs[0].opts;
+    return hbars(W, H, o.map(([c, l]) => [l, OMC.mirrorSag({ ...v, CA: +c }).d, c === v.sup]), 'slen', ['allowable', v.allow]);
+  },
+  method: ['δ = C_A·(ρg(1 − ν²)/E)·(V0/I0)·r⁴·cos θ, V0/I0 = 12/h² for a solid mirror (Eqs. 1.10–1.11)', 'C_A from Table 1.4', 'δ ∝ 1/h², so h_req = h·√(δ/δ_allow); f_n = (1/2π)·√(g/δ) (Eq. 2.11)'],
+  notes: ['Plate theory: good for conceptual design, a few percent from finite elements for aspect ratios above 6.', 'At large angles the horizontal-axis (radial) sag matters for big mirrors; it is not included here.'] },
+
+{ id: 'nsup', group: 'Large mirrors', title: 'Number of support points', ref: 'Vol. 2 Eqs. 2.31–2.33, Tables 2.2–2.3, Design Example 2.4',
+  intro: 'How many axial support points a large mirror needs to keep the sag between them within a tolerance, and its stiffness category.',
+  inputs: [{ mat: 'gl', label: 'Mirror material', cats: GLASS.concat(METAL), map: { E: 'E', nu: 'nu', rho: 'rho' } },
+    { h: 'Mirror' }, { id: 'D', label: 'Diameter', q: 'len', def: 6 }, { id: 'h', label: 'Thickness', q: 'len', def: 0.6 },
+    { id: 'SE', label: 'Structural efficiency V0/I0', q: 'se', def: 0, note: '0 = solid (12/h²); from the lightweight calculator' },
+    { id: 'cell', label: 'Support pattern', type: 'select', def: 'hex', opts: [['tri', 'Triangular'], ['square', 'Square'], ['hex', 'Hexagonal']] },
+    { id: 'spec', label: 'Tolerance is', type: 'select', def: 'pv', opts: [['pv', 'Peak-to-valley'], ['rms', 'rms']] },
+    { h: 'Material and tolerance' }, { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 63 * GPa }, { id: 'nu', label: 'Poisson ratio', q: 'none', def: 0.2 }, { id: 'rho', label: 'Density', q: 'dens', def: 2230 },
+    { id: 'delta', label: 'Allowable sag between supports', q: 'slen', def: 27.5e-9 }],
+  example: { label: 'Design Example 2.4', vals: { D: 6, h: 0.6, SE: 0, cell: 'hex', spec: 'pv', E: 63 * GPa, nu: 0.2, rho: 2230, delta: 27.5e-9 }, book: [['supports', 55.6, 'none']] },
+  compute: v => OMC.supportsN({ ...v, gamma: { pv: { tri: 4.95e-3, square: 5.8e-3, hex: 9.7e-3 }, rms: { tri: 1.19e-3, square: 1.33e-3, hex: 2.36e-3 } }[v.spec][v.cell] }),
+  hero: r => ['Support points needed', r.Nint, 'none'],
+  results: r => [['N before rounding', r.N, 'none'], ['Supports per square metre', r.perM2, 'none'], ['Bely parameter h³/D²', r.bely, 'len'], ['Couder parameter D⁴/h²', r.couder, 'area']],
+  flags: r => { const b = r.bely, c = r.couder < 5 ? 'rigid: defining points are enough (Couder)' : b > 1e-2 ? 'semirigid: 0.1–0.5 supports/m²' : b > 1e-6 ? 'low rigidity: 1–10 supports/m²' : 'very low rigidity: 10–100 supports/m²';
+    return [['Bely category (Table 2.2): ' + c + '.', true], ['Semi-infinite plate: add supports near the rim for edge effects (the BTA-6 uses 64, not 56).', true]]; },
+  draw(W, H, v, r) {
+    const g = { pv: { tri: 4.95e-3, square: 5.8e-3, hex: 9.7e-3 }, rms: { tri: 1.19e-3, square: 1.33e-3, hex: 2.36e-3 } }[v.spec][v.cell];
+    const pts = range(v.h * 0.4, v.h * 2.5, 50).map(h => [toDisp(h, 'len'), OMC.supportsN({ ...v, h, gamma: g }).N]);
+    return curve(W, H, pts, { xl: `thickness (${U('len')[0]})`, yl: 'support points', mark: [toDisp(v.h, 'len'), r.N, 'this mirror'] });
+  },
+  method: ['δ = γ·(ρg(1 − ν²)/E)·(V0/I0)·(πD²/4N)² (Eq. 2.32)', 'N = (π/4)·D²·√[γ·ρg(1 − ν²)·(V0/I0)/(E·δ)] (Eq. 2.33); γ from Table 2.3', 'Bely: 12·I0/D², which is h³/D² for a solid mirror (Table 2.2)'],
+  notes: ['The figure varies the thickness of a solid mirror; with a lightweight V0/I0 entered it does not change with thickness.'] },
+
+{ id: 'ring', group: 'Large mirrors', title: 'Optimum support radius', ref: 'Vol. 2 Eqs. 4.4–4.10, Tables 4.2–4.3, Design Examples 4.2–4.3',
+  intro: 'Best radius for a ring, three-point or six-point axial support of a solid mirror with or without a central hole, and the sag on it.',
+  inputs: [{ id: 'type', label: 'Support', type: 'select', def: 'three', opts: [['three', 'Three points'], ['six', 'Six points'], ['ring', 'Continuous ring']] },
+    { mat: 'gl', label: 'Mirror material', cats: GLASS.concat(METAL), map: { E: 'E', nu: 'nu', rho: 'rho' } },
+    { h: 'Mirror' }, { id: 'D', label: 'Outer diameter', q: 'len', def: 500 * mm }, { id: 'Dh', label: 'Central hole diameter', q: 'len', def: 150 * mm }, { id: 'h', label: 'Thickness', q: 'len', def: 100 * mm },
+    { id: 'ratio', label: 'Your support radius / mirror radius', q: 'none', def: 0.7, show: v => v.type !== 'ring', note: 'checked with the Table 4.3 polynomial' },
+    { h: 'Material' }, { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 63 * GPa }, { id: 'nu', label: 'Poisson ratio', q: 'none', def: 0.2 }, { id: 'rho', label: 'Density', q: 'dens', def: 2230 },
+    { id: 'lam', label: 'Wavelength', q: 'slen', def: 0.6328e-6 }],
+  example: { label: 'Design Example 4.3', vals: { type: 'three', D: 500 * mm, Dh: 150 * mm, h: 100 * mm, E: 63 * GPa, nu: 0.2, rho: 2230 }, book: [['support radius', 159 * mm, 'len'], ['sag', 79.1e-9, 'slen']] },
+  compute: v => OMC.ringSupport(v),
+  hero: r => ['Optimum support radius', r.r2, 'len'],
+  results: (r, v) => [['As a fraction of the mirror radius', r.opt, 'none'], [v.type === 'three' ? 'p–v sag at the optimum, with shear (Eq. 4.9)' : 'p–v sag at the optimum', r.dOpt, 'slen'], ['In waves (surface)', r.dOpt / v.lam, 'waves'],
+    ...(r.dEq46 != null ? [['Bending only (Eq. 4.6, C_S = 0.316)', r.dEq46, 'slen']] : []),
+    ...(r.dUser != null ? [['Sag at your radius (polynomial C_S)', r.dUser, 'slen'], ['C_S at your radius', r.csUser, 'none']] : [])],
+  flags: (r, v) => [...(!r.holeOK ? [['The hole fits stop at a hole of half the mirror diameter.', false]] : []),
+    ...(v.type === 'six' ? [['The six-point polynomial (Table 4.3) gives about three times the Table 4.2 value at the optimum; the optimum sag here uses Table 4.2 (C_S = 0.0311).', false]] : []),
+    ...(v.type === 'three' && v.nu > 0.2 ? [['Eq. 4.9 is fitted for ν ≤ 0.2; for higher ν the bending-only value is closer.', false]] : [])],
+  draw(W, H, v, r) {
+    if (v.type === 'ring') { const pts = range(0, 0.5, 40).map(x => [x, 0.326 * x * x + 0.0143 * x + 0.682]); return curve(W, H, pts, { xl: 'hole radius / mirror radius', yl: 'optimum ring radius / mirror radius', mark: [v.Dh / v.D, r.opt, 'this mirror'] }); }
+    const c = v.type === 'six' ? OMC.CS6 : OMC.CS3, pts = range(0, 1, 60).map(x => [x, OMC.csPoly(c, x)]);
+    return curve(W, H, pts, { xl: 'support radius / mirror radius', yl: `C_S (${v.type === 'six' ? 6 : 3} points, Table 4.3)`, mark: [v.ratio, OMC.csPoly(c, v.ratio), 'your radius'] });
+  },
+  method: ['Ring: r2/r1 = 0.326x² + 0.0143x + 0.682, x = r0/r1 (Eq. 4.4); δ = 0.00238·(ρg(1 − ν²)/E)·(V0/I0)·r1⁴·exp[−(x − 0.05)²/0.115] (Eq. 4.5)',
+    'Three points: r2/r1 = 0.6443 + 0.0445x − 0.2296x² (Eq. 4.10); δ = r1²·(ρg/E)·[0.3(1 − ν²)(r1/h)² + 0.13(12 + 11ν)] (Eq. 4.9)',
+    'Six points: r2/r1 from 0.681 to 0.698 as the hole grows to x = 0.5; δ = (C_S/12)·(ρg(1 − ν²)/E)·(V0/I0)·r1⁴ (Eq. 4.6)', 'Any radius: C_S polynomial of Table 4.3 (Eq. 4.7)'],
+  notes: ['The central hole changes the three-point sag by only about 3 %, so Eq. 4.9 ignores it.', 'Design Example 4.2 (ring, 0.358 m and 22.1 nm) is reproduced by the tests.'] },
+
+{ id: 'lwmirror', group: 'Large mirrors', title: 'Lightweight mirror', ref: 'Vol. 2 Eqs. 2.6–2.26, 2.45–2.61, Tables 2.3, 2.7, Design Examples 2.2–2.3',
+  intro: 'Weight, stiffness, self-weight sag on N points and polishing quilting of an open-back or sandwich mirror with a cellular core.',
+  inputs: [{ id: 'type', label: 'Construction', type: 'select', def: 'open', opts: [['open', 'Open back'], ['sandwich', 'Sandwich (closed back)']] },
+    { mat: 'gl', label: 'Mirror material', cats: GLASS.concat(METAL), map: { E: 'E', nu: 'nu', rho: 'rho' } },
+    { h: 'Geometry' }, { id: 'D', label: 'Diameter', q: 'len', def: 1 }, { id: 'tF', label: 'Face sheet thickness t_F', q: 'len', def: 6 * mm, note: 'each sheet for a sandwich' },
+    { id: 'hC', label: 'Core (rib) height h_C', q: 'len', def: 129 * mm }, { id: 'tW', label: 'Rib thickness t_W', q: 'len', def: 6 * mm },
+    { id: 'B', label: 'Cell inscribed circle B', q: 'len', def: 61.16 * mm }, { id: 'cell', label: 'Cell shape', type: 'select', def: 'tri', opts: [['tri', 'Triangular'], ['square', 'Square'], ['hex', 'Hexagonal']] },
+    { id: 'eta', label: 'Rib solidity η', q: 'none', def: 0, note: '0 = from t_W and B (Eq. 2.50)' },
+    { h: 'Material' }, { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 72 * GPa }, { id: 'nu', label: 'Poisson ratio', q: 'none', def: 0.17 }, { id: 'rho', label: 'Density', q: 'dens', def: 2190 },
+    { h: 'Support, polishing, mass' }, { id: 'N', label: 'Axial support points', q: 'none', def: 3 }, { id: 'P', label: 'Polishing pressure', q: 'stress', def: 2000 },
+    { id: 'lam', label: 'Wavelength', q: 'slen', def: 0.6328e-6 }, { id: 'mMax', label: 'Mass limit', q: 'mass', def: 50, note: '0 = none; gives the largest core height' }],
+  example: { label: 'Design Example 2.2', vals: { type: 'open', D: 0.5, tF: 15 * mm, hC: 47.5 * mm, eta: 0.27, E: 68.3 * GPa, nu: 0.33, rho: 2700, mMax: 0 }, book: [['unit volume', 27.83 * mm, 'len'], ['mass', 14.82, 'mass'], ['solid mass', 33.08, 'mass']] },
+  compute: v => OMC.lightweight({ ...v, N: Math.max(3, Math.round(v.N)) }),
+  hero: r => ['Mirror mass', r.mass, 'mass'],
+  results: (r, v) => [['Rib solidity η', r.eta, 'none'], ['Overall thickness', r.t, 'len'], ['Unit volume V0', r.V0, 'len'], ['Lightweighting ε', r.eps, 'pct'], ['Areal density', r.rhoA, 'adens'],
+    ['Solid mirror of the same thickness', r.massSolid, 'mass'], ['Equivalent bending thickness t_B', r.tB, 'len'],
+    ['Sag on the supports, p–v (Eq. 2.56)', r.dPV, 'slen'], ['of which shear', r.shear / r.dPV, 'pct'], ['Solid mirror of the same weight (bending)', r.dSolidEqW, 'slen'],
+    ['Natural frequency from the sag', r.fn, 'hz'], ['Quilting from polishing δ_C (Eq. 2.60)', r.dC, 'slen'], ['Quilting in waves', r.dC / v.lam, 'waves'], ['Strehl ratio from quilting (Eq. 2.61)', r.SR, 'none'],
+    ...(r.hCmax != null ? [['Largest core height for the mass limit (Eq. 2.14)', r.hCmax, 'len']] : [])],
+  flags: (r, v) => [r.dPV > r.dSolidEqW ? ['This core is less stiff than a solid mirror of the same weight: use a deeper core or larger cells.', false] : ['Stiffer than a solid mirror of the same weight.', true],
+    ...(r.eta < 0.04 ? [['η below about 0.04 is beyond current manufacturing (Sec. 2.7.1).', false]] : []), ...(r.SR < 0.8 ? [['Quilting alone drops the Strehl ratio below 0.8: thicken the face sheet or use smaller cells.', false]] : [])],
+  draw(W, H, v, r) {
+    const p = v.B + v.tW, n = 4, sw = v.type === 'sandwich', tt = r.t, k = Math.min((W - 60) / (n * p), (H - 70) / tt), x0 = (W - n * p * k) / 2, y0 = (H - tt * k) / 2 - 6;
+    let s = `<rect x="${x0}" y="${y0}" width="${n * p * k}" height="${v.tF * k}" fill="var(--glass)" stroke="var(--text)" stroke-width="1.5"/>`;
+    if (sw) s += `<rect x="${x0}" y="${y0 + (v.tF + v.hC) * k}" width="${n * p * k}" height="${v.tF * k}" fill="var(--glass)" stroke="var(--text)" stroke-width="1.5"/>`;
+    for (let i = 0; i <= n; i++) s += `<rect x="${Math.min(Math.max(x0 + i * p * k - v.tW * k / 2, x0), x0 + n * p * k - v.tW * k)}" y="${y0 + v.tF * k}" width="${Math.max(1.5, v.tW * k)}" height="${v.hC * k}" fill="var(--glass)" stroke="var(--text)" stroke-width="1.5"/>`;
+    return s + `<text x="${W / 2}" y="${H - 10}" text-anchor="middle">section through ${n} cells · B = ${esc(fq(v.B, 'len', 3))}, η = ${esc(nf(r.eta, 3))}</text>`;
+  },
+  method: ['η = t_W(2B + t_W)/(B + t_W)² (Eq. 2.50); V0 = t_F + η·h_C open back, 2t_F + η·h_C sandwich (Eqs. 2.8, 2.53); ε = 1 − V0/t (Eq. 2.10)',
+    'Sandwich: I0 = [(2t_F + h_C)³ − (1 − η)h_C³]/12 (Eq. 2.54); open back: T-section with smeared ribs (Eq. 2.47a); t_B = ∛(12·I0)',
+    'Sag on N points: 0.025·(W/A)·(r⁴/D_F)·(3/N)² + 0.65·(W/A)·(r²/(S_C·G·A0))·(3/N) (Eq. 2.56); A0, S_C from Eqs. 2.17–2.25 or 2.58–2.59',
+    'Quilting δ_C = ψ·12(1 − ν²)·P·B⁴/(E·t_F³), ψ from Table 2.3 (Eq. 2.60); Strehl from Eq. 2.61'],
+  notes: ['Eq. 2.16 as printed (open-back flexural rigidity) does not reduce to a solid plate when η = 1; this calculator uses the T-section of Eq. 2.47a instead.',
+    'Design Example 2.3 uses η = 0.179 for t_W = 6 mm and B = 61.16 mm; Eq. 2.50 gives 0.171. Its face sheet (6 mm) and core height (129 mm) are reproduced by the tests.',
+    'Minimum rib thicknesses by process are in Table 2.7: about 0.5–1 mm water-jet ULE, 2–5 mm machined Zerodur, 12 mm cast or spin-cast glass.'] },
+
+{ id: 'mcg', group: 'Large mirrors', title: 'Mirror mass and centre of gravity', ref: 'Vol. 2 Eqs. 2.42–2.43, Design Example 2.7',
+  intro: 'Volume, mass and axial CG of a solid mirror with spherical or flat surfaces and a central hole, from a flat back to a thin meniscus.',
+  inputs: [{ mat: 'gl', label: 'Mirror material', cats: GLASS.concat(METAL), map: { rho: 'rho' } },
+    { h: 'Geometry' }, { id: 'D', label: 'Outer diameter', q: 'len', def: 500 * mm }, { id: 'Dh', label: 'Central hole diameter', q: 'len', def: 0 },
+    { id: 'R1', label: 'Front radius', q: 'len', def: 2000 * mm, note: '+ concave, − convex, 0 flat' }, { id: 'R2', label: 'Back radius', q: 'len', def: 0, note: '+ curved like a concave front (meniscus), 0 flat' },
+    { id: 'tc', label: 'Centre thickness', q: 'len', def: 80 * mm }, { id: 'rho', label: 'Density', q: 'dens', def: 2530 }],
+  example: { label: 'Design Example 2.7', vals: { D: 8.2, Dh: 0, R1: 2 * 1.76 * 8.2, R2: 2 * 1.76 * 8.2, tc: 0.175, rho: 2530 }, book: [['CG from the front edge', 233 * mm, 'len'], ['CG in front of the vertex', 58.2 * mm, 'len']] },
+  compute: v => OMC.mirrorCG(v),
+  hero: r => ['Mirror mass', r.mass, 'mass'],
+  results: r => [['Volume', r.V, 'vol'], ['CG behind the front vertex (− = in front)', r.cg, 'len'], ['CG behind the plane of the front edge', r.cgRim, 'len'], ['Edge thickness', r.tEdge, 'len'], ['Front sag at the edge', r.sag1, 'len'],
+    ['Aspect ratio D/t', r.zeta, 'none'], ['Focal ratio of the front', r.fno, 'none'], ['Meniscus mass, Eq. 2.42', r.massApprox, 'mass'], ...(r.cgApprox != null ? [['Meniscus CG from the edge, Eq. 2.43', r.cgApprox, 'len']] : [])],
+  flags: r => r.cg < 0 ? [['The CG lies in front of the vertex: a support through the CG plane needs an edge mount (Sec. 2.5).', false]] : [],
+  draw(W, H, v, r) {
+    const r1 = v.D / 2, r0 = v.Dh / 2, n = 40, half = s => { const F = [], B = []; for (let i = 0; i <= n; i++) { const y = r0 + (r1 - r0) * i / n; F.push([-OMC.sag(v.R1, y), s * y]); B.push([v.tc - OMC.sag(v.R2, y), s * y]); } return F.concat(B.reverse()); };
+    const P = half(1), zs = P.map(p => p[0]), z0 = Math.min(...zs, r.cg), z1 = Math.max(...zs), k = Math.min((W - 80) / (z1 - z0 || 1), (H - 50) / v.D), ox = W / 2 - (z0 + z1) / 2 * k, cy = H / 2;
+    const X = z => ox + z * k, Y = y => cy - y * k;
+    return `<line x1="10" x2="${W - 10}" y1="${cy}" y2="${cy}" stroke="var(--text-3)" stroke-dasharray="10 4 2 4"/>` + [1, -1].map(s => `<path d="${path(half(s), X, Y)}Z" fill="var(--glass)" stroke="var(--text)" stroke-width="2"/>`).join('') +
+      `<circle cx="${X(r.cg)}" cy="${cy}" r="7" fill="var(--surface)" stroke="var(--accent)" stroke-width="2.5"/><text x="${X(r.cg) + 10}" y="${cy - 10}">CG</text><text x="${X(0)}" y="${H - 8}" text-anchor="middle">vertex</text>`;
+  },
+  method: ['Thickness t(r) = t_c − s2(r) + s1(r) with exact spherical sags; V = ∫2πr·t dr from the hole to the rim; CG = ∫2πr·t·z_mid dr / V', 'Thin meniscus: W ≈ (π/4)·ρ·D³/ζ·[1 + 1/(128·f²)] (Eq. 2.42); CG ≈ (D/2)·(16f + ζ)/(16f·ζ) from the edge (Eq. 2.43)'],
+  notes: ['The book compares Eq. 2.43 with a finite-element CG of 232 mm for the VLT mirror (about 1 %).'] },
+
+{ id: 'mtherm', group: 'Large mirrors', title: 'Mirror thermal distortion', ref: 'Vol. 2 Eqs. 1.35–1.50, Table 1.7, Design Examples 1.8–1.10',
+  intro: 'Spherical aberration and focus shift from an axial temperature gradient, sag from CTE inhomogeneity, and how long the mirror takes to settle.',
+  inputs: [{ mat: 'gl', label: 'Mirror material', cats: GLASS.concat(METAL), map: { a: 'a', k: 'k', rho: 'rho' } },
+    { h: 'Mirror' }, { id: 'D', label: 'Diameter', q: 'len', def: 2.5 }, { id: 'h0', label: 'Axial thickness', q: 'len', def: 0.3 }, { id: 'R', label: 'Surface radius of curvature', q: 'len', def: 25, note: '0 = flat' },
+    { h: 'Temperatures' }, { id: 'dTz', label: 'Front-to-back difference ΔT_Z', q: 'dtemp', def: 10 }, { id: 'dT0', label: 'Uniform (soak) change', q: 'dtemp', def: 0 },
+    { h: 'Material' }, { id: 'a', label: 'CTE', q: 'cte', def: 7.1 * ppm }, { id: 'dA', label: 'CTE variation through the thickness', q: 'cte', def: 0, note: 'Table 1.7; about 5 % of the CTE' },
+    { id: 'k', label: 'Thermal conductivity', q: 'cond', def: 1.11 }, { id: 'rho', label: 'Density', q: 'dens', def: 2510 }, { id: 'cp', label: 'Specific heat', q: 'cp', def: 858 },
+    { id: 'lam', label: 'Wavelength', q: 'slen', def: 0.546e-6 }],
+  example: { label: 'Design Example 1.10', vals: { D: 2.5, h0: 0.3, R: 25, dTz: 10, dT0: 0, a: 7.1 * ppm, dA: 0, k: 1.11, rho: 2510, cp: 858, lam: 0.546e-6 }, book: [['time constant', 4.915 * 3600, 'time'], ['spherical (surface)', 0.114e-6, 'slen']] },
+  compute: v => OMC.thermalMirror(v),
+  hero: r => ['Spherical aberration (surface)', r.sph, 'slen'],
+  results: (r, v) => [['Spherical, wavefront waves', 2 * r.sph / v.lam, 'waves'], ['Focus shift (surface)', r.focus, 'slen'], ['Sag from CTE inhomogeneity (Eq. 1.47)', r.aniso, 'slen'],
+    ['Thermal diffusivity', r.Dth * 1e6, 'none', 'mm²/s'], ['Thermal time constant τ', r.tau, 'time'], ['To within 1 % of equilibrium (4.6τ)', r.t99, 'time']],
+  flags: (r, v) => [2 * r.sph / v.lam > 0.25 ? ['Wavefront spherical aberration exceeds a quarter wave: wait several time constants or use a lower-CTE material.', false] : ['Wavefront spherical aberration is within a quarter wave.', true]],
+  draw(W, H, v, r) {
+    const T = r.tau / 3600, pts = range(0, 6 * T, 60).map(t => [t, 1 - Math.exp(-t / T)]);
+    return curve(W, H, pts, { xl: 'time (h)', yl: 'interior / surface temperature change', mark: [4.605 * T, 0.99, '1 % left'] });
+  },
+  method: ['T = C0 + C1x + C2y + C3z, C3 = ΔT_Z/h0 (Eqs. 1.35–1.38)', 'Spherical αC3r⁴/(8R²); focus (αr²/2)·(C3h0/R − C3 + C0/R) (Eq. 1.39)', 'δ ≈ r²·Δα_Z·ΔT/(2h0) (Eq. 1.47)', 'Diffusivity D = k/(ρc_p), τ = h0²/(π²·D) (Eqs. 1.48–1.49); T_i = T_S[1 − exp(−t/τ)] (Eq. 1.50)'],
+  notes: ['Design Example 1.8 puts r in place of h0 in the focus term; with h0 its focus shift is −9.2 µm rather than −8.5 µm. Design Examples 1.8 and 1.9 are reproduced by the tests.', 'Radial gradients (C1, C2) add coma and tilt; they are not included.'] },
+
 { id: 'strut', group: 'Flexures', title: 'Strut stiffness', ref: 'Vol. 1 Eqs. 10.1–10.5, Design Examples 10.2–10.4',
   intro: 'Axial and lateral stiffness of a plain rod, a stepped rod, or a rod with thin blade flexures at its ends.',
   inputs: [{ id: 'type', label: 'Strut', type: 'select', def: 'rod', opts: [['rod', 'Plain rod'], ['stepped', 'Stepped rod (1:5:1)'], ['blade', 'Blade-flexure ends (1:5:1)']] },
@@ -723,7 +892,93 @@ const CALCS = [
   },
   method: ['Bending f_b = L³/(3E·I), I = t·b³/12; shear f_s = L/(G·b·t) (Eqs. 10.6–10.7); C = 1/(f_b + f_s)', 'Bending equals shear at L = b·√((1 + ν)/2) (Eq. 10.9)',
     'τ = F/(b·t), σ = 6F·L/(t·b²) (Eqs. 10.10–10.11)', 'Folded leaf: two leaves in series, C_f = 1/(2(f_b + f_s)) (Eq. 10.21); material ratio 8(L/b)²·[2(L/b)² + 1 + ν] (Eq. 10.26)'],
-  notes: ['Design Example 10.6 finds that a folded leaf with b = 2L needs 3.6 times the material of a strut of equal stiffness.'] }
+  notes: ['Design Example 10.6 finds that a folded leaf with b = 2L needs 3.6 times the material of a strut of equal stiffness.'] },
+
+{ id: 'barrel', group: 'Structures and athermalization', title: 'Lens barrel', ref: 'Vol. 2 Eqs. 7.2–7.3, 7.12–7.15, Design Examples 7.1–7.2',
+  intro: 'Wall thickness, droop with shear, self-weight sag, mass and natural frequency of a thin-walled barrel cantilevered from its mount.',
+  inputs: [{ mat: 'mt', label: 'Barrel material', cats: METAL, map: { E: 'E', nu: 'nu', rho: 'rho' } },
+    { h: 'Load and geometry' }, { id: 'm', label: 'Load mass (lens and cell)', q: 'mass', def: 0.3 }, { id: 'L', label: 'Distance from the mount to the load', q: 'len', def: 180 * mm },
+    { id: 'R', label: 'Barrel radius', q: 'len', def: 30 * mm }, { id: 't', label: 'Wall thickness', q: 'len', def: 0.9 * mm }, { id: 'delta', label: 'Allowable decentre', q: 'slen', def: 25e-6 },
+    { h: 'Material' }, { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 69 * GPa }, { id: 'nu', label: 'Poisson ratio', q: 'none', def: 0.33 }, { id: 'rho', label: 'Density', q: 'dens', def: 2700 }],
+  example: { label: 'Design Examples 7.1 and 7.2', vals: { m: 0.3, L: 180 * mm, R: 30 * mm, t: 0.9 * mm, delta: 25e-6, E: 69 * GPa, nu: 0.33, rho: 2700 }, book: [['wall for 25 µm', 39e-6, 'slen'], ['decentre with shear', 1.3e-6, 'slen'], ['frequency', 437, 'hz']] },
+  compute: v => OMC.barrel(v),
+  hero: r => ['Decentre of the load, with shear', r.dBS, 'slen'],
+  results: (r, v) => [['Wall for the allowable decentre (bending)', r.tReq, 'slen'], ['Bending only', r.dB, 'slen'], ['With shear (Eq. 7.12)', r.dBS, 'slen', '', r.dTot > v.delta ? 'bad' : 'good'], ['Shear share', r.shearShare, 'pct'],
+    ['Barrel self-weight sag (Eq. 7.14)', r.dG, 'slen'], ['Total', r.dTot, 'slen'], ['Natural frequency, load only (Eq. 7.15)', r.fn, 'hz'], ['Natural frequency, with barrel sag', r.fnTot, 'hz'], ['Barrel mass', r.mass, 'mass']],
+  flags: (r, v) => [r.dTot > v.delta ? ['The decentre exceeds the allowable: thicken the wall, enlarge the radius or support the barrel nearer the load.', false] : ['Within the allowable. The practical wall is usually set by stock tubing, not by stiffness.', true]],
+  draw(W, H, v, r) {
+    const pts = range(v.t * 0.2, v.t * 5, 50, true).map(t => [toDisp(t, 'len'), toDisp(OMC.barrel({ ...v, t }).dTot, 'slen')]);
+    return curve(W, H, pts, { logx: true, logy: true, xl: `wall thickness (${U('len')[0]})`, yl: `decentre (${U('slen')[0]})`, limit: ['allowable', toDisp(v.delta, 'slen')], mark: [toDisp(v.t, 'len'), toDisp(r.dTot, 'slen'), 'this wall'] });
+  },
+  method: ['Bending: δ = W·L³/(3π·E·R³·t), t = W·L³/(3π·E·R³·δ) (Eqs. 7.2–7.3)', 'With shear: δ = W·L/(π·R·t·E)·[(4 + ν)/2 + (L/R)²/3] (Eq. 7.12)', 'Own weight: δ_G = (ρg/4E)·(L/R)²·L² (Eq. 7.14); f_n = (1/2π)·√(g/δ) (Eq. 7.15)'],
+  notes: ['Shear matters for short barrels: it equals bending at L/D ≈ 1.4 and is under 10 % above L/D ≈ 4.'] },
+
+{ id: 'athermal', group: 'Structures and athermalization', title: 'Thermal defocus and athermal mount', ref: 'Vol. 2 Eqs. 7.24–7.31, Design Examples 7.4–7.5',
+  intro: 'Focus shift of a thin lens or doublet in a barrel over temperature, and the two-material spacer lengths that cancel it.',
+  inputs: [{ id: 'type', label: 'Lens', type: 'select', def: 'single', opts: [['single', 'Thin singlet'], ['doublet', 'Thin doublet']] },
+    { h: 'Optics' }, { id: 'f1', label: 'Focal length (element 1)', q: 'len', def: 100 * mm }, { id: 'f2', label: 'Focal length, element 2', q: 'len', def: -150 * mm, show: v => v.type === 'doublet' },
+    { id: 'd', label: 'Element separation', q: 'len', def: 0.05 * mm, show: v => v.type === 'doublet' }, { id: 'dG1', label: 'Thermal defocus coefficient δ_G', q: 'cte', def: 4.33 * ppm, note: 'Vol. 1 Table 3.12' },
+    { id: 'dG2', label: 'δ_G, element 2', q: 'cte', def: -3.33 * ppm, show: v => v.type === 'doublet' },
+    { h: 'Barrel and temperature' }, { mat: 'm0', label: 'Barrel material', cats: METAL, map: { aM: 'a' } }, { id: 'aM', label: 'Barrel CTE', q: 'cte', def: 23.6 * ppm }, { id: 'dT', label: 'Temperature change', q: 'dtemp', def: 40 },
+    { h: 'Two-material athermal mount' }, { mat: 'm1', label: 'Material 1', cats: METAL, map: { a1: 'a' } }, { mat: 'm2', label: 'Material 2', cats: METAL, map: { a2: 'a' } },
+    { id: 'a1', label: 'CTE material 1', q: 'cte', def: 1.26 * ppm }, { id: 'a2', label: 'CTE material 2', q: 'cte', def: 23.6 * ppm }],
+  example: { label: 'Design Example 7.5', vals: { type: 'doublet', f1: 60 * mm, f2: -150 * mm, d: 0.05 * mm, dG1: -4.33 * ppm, dG2: -3.33 * ppm, aM: 23.6 * ppm, dT: 20, a1: 1.26 * ppm, a2: 23.6 * ppm }, book: [['L1', 128.008 * mm, 'len'], ['L2', -28.008 * mm, 'len']] },
+  compute: v => OMC.defocus(v),
+  hero: r => ['Defocus in a one-material barrel', r.defocus, 'len'],
+  results: r => [['Focal length', r.f, 'len'], ['Lens δ_G (Eq. 7.27)', r.dG, 'cte'], ['Focal length change Δf', r.df, 'len'], ['Barrel length change', r.dL, 'len'], ['Barrel CTE for an athermal one-material barrel', r.dG, 'cte'],
+    ...(r.L2 != null ? [['Length of material 1, L1', r.L1, 'len'], ['Length of material 2, L2 (− = re-entrant)', r.L2, 'len']] : [])],
+  flags: (r, v) => r.dG < 0 ? [['δ_G is negative: no single positive-CTE barrel is athermal. Use the two-material mount.', false]] : r.L2 != null && r.L2 < 0 ? [['L2 is negative: material 2 runs back toward the lens (re-entrant, Fig. 7.68a).', true]] : [],
+  draw(W, H, v, r) {
+    if (r.L2 == null) return '';
+    const xs = [0, r.L1, r.L1 + r.L2, r.f], lo = Math.min(...xs), hi = Math.max(...xs), k = (W - 80) / (hi - lo || 1), X = z => 40 + (z - lo) * k, y1 = H * 0.38, y2 = H * 0.6;
+    return ARROW('at') + `<line x1="${X(0)}" x2="${X(0)}" y1="${H * 0.2}" y2="${H * 0.78}" stroke="var(--text)" stroke-width="3"/><text x="${X(0)}" y="${H * 0.16}" text-anchor="middle">lens</text>` +
+      `<rect x="${Math.min(X(0), X(r.L1))}" y="${y1 - 8}" width="${Math.abs(r.L1) * k}" height="16" fill="var(--text)" opacity=".7"/><text x="${(X(0) + X(r.L1)) / 2}" y="${y1 - 14}" text-anchor="middle">L1 = ${esc(fq(r.L1, 'len', 4))}</text>` +
+      `<rect x="${Math.min(X(r.L1), X(r.L1 + r.L2))}" y="${y2 - 8}" width="${Math.abs(r.L2) * k}" height="16" fill="var(--accent)"/><text x="${(X(r.L1) + X(r.L1 + r.L2)) / 2}" y="${y2 + 26}" text-anchor="middle">L2 = ${esc(fq(r.L2, 'len', 4))}</text>` +
+      `<line x1="${X(r.L1)}" x2="${X(r.L1)}" y1="${y1}" y2="${y2}" stroke="var(--text)" stroke-width="2"/><line x1="${X(r.f)}" x2="${X(r.f)}" y1="${H * 0.2}" y2="${H * 0.78}" stroke="var(--ok)" stroke-width="2" stroke-dasharray="6 4"/><text x="${X(r.f)}" y="${H * 0.86}" text-anchor="middle" fill="var(--ok)">focus</text>`;
+  },
+  method: ['Δf = δ_G·f·ΔT (Eq. 7.24); doublet δ_G = (f/f1)δ_G1 + (f/f2)δ_G2 (Eq. 7.27)', 'Barrel ΔL = α_M·f·ΔT; defocus = ΔL − Δf', 'Athermal: α1L1 + α2L2 = δ_G·f, L1 + L2 = f, so L2 = f(α1 − δ_G)/(α1 − α2) (Eqs. 7.29–7.31)'],
+  notes: ['Design Example 7.4 gives δ_G for BK7 as +4.33 ppm/K; Design Example 7.5 uses −4.33 ppm/K for the same glass. Check the sign convention of your data source.',
+    'Design Example 7.4 prints α = 8.5 ppm/K for the stainless barrel but computes with 9.9 ppm/K; the tests use 9.9 and reproduce its 0.0222 mm.', 'Thin-lens model: a thick lens system needs a ray trace at the temperature extremes.'] },
+
+{ id: 'truss', group: 'Structures and athermalization', title: 'Athermal truss', ref: 'Vol. 2 Eqs. 7.18–7.19, Design Example 7.3',
+  intro: 'Proportions of a two-material triangular truss whose vertex-to-base height grows with temperature at a chosen rate, for example zero or that of the mirror.',
+  inputs: [{ mat: 'ms', label: 'Side members', cats: METAL, map: { aL: 'a' } }, { mat: 'mb', label: 'Base member', cats: METAL, map: { aB: 'a' } },
+    { h: 'Expansion' }, { id: 'aL', label: 'CTE of the sides α_L', q: 'cte', def: 9.9 * ppm }, { id: 'aB', label: 'CTE of the base α_B', q: 'cte', def: 23.6 * ppm }, { id: 'aH', label: 'Target height CTE α_H', q: 'cte', def: 0.015 * ppm, note: 'e.g. the mirror CTE, or 0' },
+    { h: 'Size' }, { id: 'b', label: 'Base length', q: 'len', def: 1 }],
+  example: { label: 'Design Example 7.3', vals: { aL: 9.9 * ppm, aB: 23.6 * ppm, aH: 0.015 * ppm, b: 1 }, book: [['L/b', 0.772, 'none']] },
+  compute: v => OMC.truss(v),
+  hero: r => ['Side / base ratio L/b', r.Lb, 'none'],
+  results: r => [['Height / base ratio h/b', r.hb, 'none'], ['Side length', r.L, 'len'], ['Height', r.h, 'len']],
+  flags: () => [['A height-to-base ratio below the telescope\'s needs more bays stacked along the tube (the CTI used two).', true]],
+  draw(W, H, v, r) {
+    const k = Math.min((W - 80) / v.b, (H - 70) / r.h), cx = W / 2, yb = H - 34, X = x => cx + x * k, Y = y => yb - y * k;
+    return `<path d="M${X(-v.b / 2)},${Y(0)}L${X(0)},${Y(r.h)}L${X(v.b / 2)},${Y(0)}" fill="none" stroke="var(--accent)" stroke-width="4"/><line x1="${X(-v.b / 2)}" x2="${X(v.b / 2)}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--text)" stroke-width="5"/>` +
+      `<text x="${cx}" y="${yb + 22}" text-anchor="middle">base b, α_B</text><text x="${X(-v.b / 4) - 10}" y="${Y(r.h / 2)}" text-anchor="end">side L, α_L</text><text x="${X(0) + 10}" y="${Y(r.h) + 4}">h</text>`;
+  },
+  method: ['L/b = ½·√[(α_B − α_H)/(α_L − α_H)] (Eq. 7.18); α_H = 0 gives L/b = ½·√(α_B/α_L) (Eq. 7.19)', 'h/b = √[(L/b)² − ¼]'],
+  notes: ['Design Example 7.3 prints h/b = 0.500, but √(0.772² − 0.25) = 0.588; this calculator gives 0.588.'] },
+
+{ id: 'spider', group: 'Structures and athermalization', title: 'Tangential spider vanes', ref: 'Vol. 2 Eqs. 7.36–7.37, Design Example 7.6',
+  intro: 'Size the vanes of a tangential spider that holds a secondary mirror within a decentre tolerance under gravity, and its torsional stiffness.',
+  inputs: [{ mat: 'mt', label: 'Vane material', cats: METAL, map: { E: 'E', rho: 'rho' } },
+    { h: 'Load' }, { id: 'm', label: 'Secondary assembly mass', q: 'mass', def: 10 }, { id: 'delta', label: 'Allowable decentre', q: 'slen', def: 2.5e-6 },
+    { h: 'Vanes' }, { id: 'n', label: 'Number of vanes', q: 'none', def: 3 }, { id: 'h', label: 'Vane thickness h', q: 'len', def: 2.5 * mm, note: 'about 1 % of the primary radius' },
+    { id: 'L', label: 'Vane length L', q: 'len', def: 250 * mm }, { id: 'r', label: 'Radius of the attachment r', q: 'len', def: 250 * mm },
+    { h: 'Material' }, { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 69 * GPa }, { id: 'rho', label: 'Density', q: 'dens', def: 2700 }],
+  example: { label: 'Design Example 7.6', vals: { m: 10, delta: 2.5e-6, n: 3, h: 2.5 * mm, L: 250 * mm, r: 250 * mm, E: 69 * GPa }, book: [['vane depth', 38 * mm, 'len'], ['θ/T', 204e-9, 'rcompl']] },
+  compute: v => OMC.spider({ ...v, n: Math.max(2, Math.round(v.n)) }),
+  hero: r => ['Vane depth b (along the axis)', r.b, 'len'],
+  results: r => [['Axial stiffness of one vane k_t', r.kt, 'stiff'], ['Rotation per torque θ/T', r.thetaT, 'rcompl'], ['Torsional stiffness', r.kRot, 'rstiff'], ['Natural frequency from the decentre', r.fn, 'hz'], ['Mass of the vanes', r.mass, 'mass']],
+  flags: () => [['Tangential vanes droop about 1.3 times as much as radial ones and lose about 12 % in frequency, in exchange for much higher torsional stiffness.', true]],
+  draw(W, H, v, r) {
+    const n = Math.max(2, Math.round(v.n)), Ro = Math.hypot(v.r, v.L), k = (Math.min(W, H) / 2 - 24) / Ro, cx = W / 2, cy = H / 2;
+    let s = `<circle cx="${cx}" cy="${cy}" r="${Ro * k}" fill="none" stroke="var(--text)" stroke-width="3"/><circle cx="${cx}" cy="${cy}" r="${v.r * k}" fill="var(--glass)" stroke="var(--text)" stroke-width="2"/>`;
+    for (let i = 0; i < n; i++) { const a = i * 2 * Math.PI / n, px = cx + v.r * k * Math.cos(a), py = cy + v.r * k * Math.sin(a), tx = -Math.sin(a), ty = Math.cos(a);
+      s += `<line x1="${px}" y1="${py}" x2="${px + tx * v.L * k}" y2="${py + ty * v.L * k}" stroke="var(--accent)" stroke-width="${Math.max(2, v.h * k)}"/>`; }
+    return s;
+  },
+  method: ['Each of n vanes carries the weight in tension and compression: (n/2)·k_t = W/δ', 'k_t = A·E/L = b·h·E/L (Eq. 7.37), so b = L·k_t/(h·E)', 'θ/T = 1/(n·r²·k_t) (Eq. 7.36)'],
+  notes: ['Keep opposite vanes parallel in a four-vane spider to keep the diffraction pattern simple.'] }
 ];
 
 /* ---------- state ---------- */
