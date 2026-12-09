@@ -764,6 +764,107 @@ function metalMirror({ D, t, E, nu, rho, Er, nur, rhor, aG, sigma, lam, I }) {
   return { dy: a.dy, dyRef: b.dy, ratio, tEq, m: a.mass, mRef: b.mass, mEq: a.mass * tEq / t, TIS: (4 * Math.PI * sigma * Math.cos(I || 0) / lam) ** 2 };
 }
 
+/* A4. Approximate hardness conversion, digitized from Vol. 1 Fig. 3.22 (after Jastrzebski). Each scale is a list of
+   [value, height on the figure]; values convert through the common height. Log scales interpolate in log(value). */
+const HARDSCALES = {
+  knoop: { name: 'Knoop (kg/mm²)', log: true, pts: [[10, 710], [20, 659], [50, 593], [100, 541], [200, 493], [500, 428], [1000, 376], [2000, 328]] },
+  brinell: { name: 'Brinell', log: true, pts: [[5, 815], [10, 755], [20, 695], [50, 614], [100, 554], [200, 494], [500, 414], [1000, 353], [2000, 295], [5000, 213], [10000, 158]] },
+  mohs: { name: 'Mohs', pts: [[1, 849], [2, 686], [3, 534], [4, 519], [5, 451], [6, 428], [7, 396], [8, 356], [9, 336], [10, 191]] },
+  rc: { name: 'Rockwell C', pts: [[0, 520], [20, 489], [40, 435], [60, 397], [80, 363]] },
+  rb: { name: 'Rockwell B', pts: [[0, 603], [20, 589], [40, 574], [60, 555], [80, 522], [100, 478], [110, 442]] },
+  rm: { name: 'Rockwell M', pts: [[20, 777], [40, 745], [60, 708], [80, 673], [100, 647], [120, 622], [140, 606]] },
+  rr: { name: 'Rockwell R', pts: [[40, 833], [60, 822], [80, 808], [100, 784], [120, 759], [130, 741]] } };
+function hardToY(sc, x) {
+  const S = HARDSCALES[sc], P = S.pts, f = v => S.log ? Math.log10(v) : v;
+  if (!(x >= P[0][0] && x <= P[P.length - 1][0])) return null;
+  for (let i = 1; i < P.length; i++) if (x <= P[i][0]) { const t = (f(x) - f(P[i - 1][0])) / (f(P[i][0]) - f(P[i - 1][0])); return P[i - 1][1] + t * (P[i][1] - P[i - 1][1]); }
+  return null;
+}
+function yToHard(sc, y) {
+  const S = HARDSCALES[sc], P = S.pts;
+  if (y > P[0][1] || y < P[P.length - 1][1]) return null;
+  for (let i = 1; i < P.length; i++) if (y >= P[i][1]) {
+    const t = (y - P[i - 1][1]) / (P[i][1] - P[i - 1][1]);
+    return S.log ? 10 ** (Math.log10(P[i - 1][0]) + t * (Math.log10(P[i][0]) - Math.log10(P[i - 1][0]))) : P[i - 1][0] + t * (P[i][0] - P[i - 1][0]);
+  }
+  return null;
+}
+function hardness(sc, x) {
+  const y = hardToY(sc, x);
+  if (y == null) return { error: `Outside the ${HARDSCALES[sc].name} scale of Fig. 3.22 (${HARDSCALES[sc].pts[0][0]} to ${HARDSCALES[sc].pts.at(-1)[0]}).` };
+  const out = {}; for (const k of Object.keys(HARDSCALES)) out[k] = yToHard(k, y);
+  return { y, ...out };
+}
+
+/* B5. Vibration criterion curves (Vol. 1 Fig. 2.10, Table 2.3; Vol. 2 Table 1.5). rms velocity in a one-third octave band, m/s.
+   VC-A and VC-B hold constant acceleration (256 and 128 micro-g) from 4 to 8 Hz; VC-C to VC-G are flat from 1 Hz; ISO curves are taken from 8 Hz. */
+const VCCURVES = [
+  { n: 'Workshop (ISO)', v: 800e-6, f0: 8, d: null, use: 'Distinctly perceptible. Workshops and non-sensitive areas.' },
+  { n: 'Office (ISO)', v: 400e-6, f0: 8, d: null, use: 'Perceptible. Offices and non-sensitive areas.' },
+  { n: 'Residential day (ISO)', v: 200e-6, f0: 8, d: 75e-6, use: 'Barely perceptible. Computers, probe test equipment, microscopes below 40×.' },
+  { n: 'Operating theatre (ISO)', v: 100e-6, f0: 8, d: 25e-6, use: 'Not perceptible. Microscopes to 100×, low-sensitivity equipment.' },
+  { n: 'VC-A', v: 50e-6, f0: 4, acc: 256e-6, d: 8e-6, use: 'Optical microscopes to 400×, microbalances, proximity and projection aligners.' },
+  { n: 'VC-B', v: 25e-6, f0: 4, acc: 128e-6, d: 3e-6, use: 'Inspection and lithography equipment (steppers) to 3 µm line widths.' },
+  { n: 'VC-C', v: 12.5e-6, f0: 1, d: 1e-6, use: 'Microscopes to 1000×, lithography and inspection to 1 µm detail.' },
+  { n: 'VC-D', v: 6.25e-6, f0: 1, d: 0.3e-6, use: 'Demanding equipment, many electron microscopes and e-beam systems.' },
+  { n: 'VC-E', v: 3.12e-6, f0: 1, d: 0.1e-6, use: 'Hard to achieve: long-path laser systems, e-beam lithography at nanometre scale.' },
+  { n: 'VC-F', v: 1.56e-6, f0: 1, d: null, use: 'Extremely quiet research spaces; for characterization, not as a design criterion.' },
+  { n: 'VC-G', v: 0.78e-6, f0: 1, d: null, use: 'Extremely quiet research spaces; for characterization, not as a design criterion.' }];
+function vcLimit(c, f) {
+  if (f < c.f0 || f > 80) return null;
+  return c.acc && f < 8 ? c.acc * G0 / (2 * Math.PI * f) : c.v;
+}
+function vcCheck({ f, v }) {
+  const w = 2 * Math.PI * f, lim = VCCURVES.map(c => ({ ...c, lim: vcLimit(c, f) }));
+  const met = lim.filter(c => c.lim != null && v <= c.lim), best = met.length ? met[met.length - 1] : null;
+  return { v, disp: v / w, acc: v * w, accG: v * w / G0, best, lim };
+}
+
+/* H6. Anamorphic prism magnification (Vol. 1 Sec. 7.7, Fig. 7.55). Standard refraction, not printed in the book:
+   beam width ratio M = (cos I1' cos I2') / (cos I1 cos I2). A pair of identical prisms in opposition gives M^2 and no deviation. */
+function prismPass(n, A, I1) {
+  const I1p = Math.asin(Math.sin(I1) / n), I2 = A - I1p, s = n * Math.sin(I2);
+  if (Math.abs(s) >= 1) return null;
+  const I2p = Math.asin(s);
+  return { I1p, I2, I2p, dev: I1 + I2p - A, M: Math.cos(I1p) * Math.cos(I2p) / (Math.cos(I1) * Math.cos(I2)) };
+}
+function anamorphic({ n, A, I1, lam }) {
+  const p = prismPass(n, A, I1);
+  if (!p) return { error: 'The ray is totally reflected at the second face: lower the apex angle or the angle of incidence.' };
+  const back = prismPass(n, A, p.I2p);
+  return { ...p, pair: p.M * p.M, back: back ? back.M : null, brewster: Math.atan(n), Ic: Math.asin(1 / n), normalExit: Math.abs(p.I2p) < 1e-9 };
+}
+
+/* J4. Constraint count (Vol. 1 Sec. 10.2, Table 10.1). Constraints each element removes from a rigid body's six DOFs. */
+const DOFELEMENTS = [['strut', 1, 'Strut or wire flexure'], ['leaf', 3, 'Leaf spring'], ['folded', 1, 'Folded leaf spring'], ['cls', 2, 'Constricted leaf spring (CLS)'],
+  ['sflat', 1, 'Sphere on a flat'], ['sv', 2, 'Sphere in a V-groove'], ['scone', 3, 'Sphere in a cone'], ['cflat', 2, 'Cylinder on a flat'], ['cv', 3, 'Cylinder in a V-groove']];
+function dofCount(v) {
+  const C = DOFELEMENTS.reduce((s, [k, c]) => s + c * Math.max(0, Math.round(v[k] || 0)), 0), want = 6 - Math.max(0, Math.round(v.free || 0));
+  return { C, want, over: Math.max(0, C - want), under: Math.max(0, want - C), free: Math.max(0, 6 - C) };
+}
+
+/* L7. Refractive index of air (Vol. 2 Sec. 7.5.4, Eqs. 7.21-7.23, Table 7.3). lam in m, T in deg C.
+   n at T follows from integrating Eq. 7.23: (n_T - 1) = (n15 - 1)(0.003861/0.00366)/(1 + 0.00366 T). */
+function airIndex({ lam, T, nRel, dnRel }) {
+  const s = 1 / (lam * 1e6) ** 2;
+  const n15 = (6432.8 + 2949810 / (146 - s) + 25540 / (41 - s)) * 1e-8;   // Eq. 7.22 (Edlen), n15 - 1
+  const k = 1 + 0.00366 * T, nm1 = n15 * (0.003861 / 0.00366) / k, dn = -0.003861 * n15 / (k * k);   // Eq. 7.23 (Penndorf)
+  return { n15, nm1, nAir: 1 + nm1, dn, nAbs: nRel ? nRel * (1 + nm1) : null, dnAbs: nRel ? (dnRel || 0) * (1 + nm1) + nRel * dn : null };  // Eq. 7.21
+}
+
+/* L8. Counterweight compensation of a cantilevered tube (Vol. 2 Sec. 7.8): a lever pivoted at the root pushes up at a with a
+   force set by a counterweight, so the tip droop is nulled at every elevation (both scale with cos el). Beam formulas (Roark). */
+function counterweight({ L, R, t, E, rho, mTip, a, c, el }) {
+  const I = Math.PI * R ** 3 * t, q = rho * 2 * Math.PI * R * t * G0, P = mTip * G0, EI = E * I, g = Math.cos(el);
+  const yq = x => q * x * x * (6 * L * L - 4 * L * x + x * x) / (24 * EI), yP = x => P * x * x * (3 * L - x) / (6 * EI);
+  const yF = (F, x) => x <= a ? F * x * x * (3 * a - x) / (6 * EI) : F * a * a * (3 * x - a) / (6 * EI);
+  const tip = yq(L) + yP(L), F = tip / yF(1, L);                          // force that nulls the tip at horizontal
+  const prof = Array.from({ length: 61 }, (_, i) => { const x = L * i / 60; return [x, g * (yq(x) + yP(x)), g * (yq(x) + yP(x) - yF(F, x))]; });
+  const resid = Math.max(...prof.map(p => Math.abs(p[2])));
+  const mTube = q * L / G0, mc = F * a / (G0 * c);
+  return { I, q, tip: tip * g, F: F * g, F0: F, mc, resid, prof, mTube, Mpivot: G0 * g * (mTube * L / 2 + mTip * L - mc * c) };
+}
+
 const OMC = { G0, D2R, sag, lensMass, lensPreload, retainer, elastomer, elastomerDecenter, contactStress, radialThermal,
   preloadK3, weibull, weibullStress, windowCalc, pressureFromAccel, pressureFromMach, plateShift, prism, bond, bondAccel, miles, merit,
   flange, clips, straddle, resilientPad, spacer, padStress, offsetBend, fracture, selfWeight, selfWeightThickness, porroField,
@@ -771,5 +872,6 @@ const OMC = { G0, D2R, sag, lensMass, lensPreload, retainer, elastomer, elastome
   mirrorCG, thermalMirror, barrel, defocus, truss, spider,
   fatigue, nFromCTE, besselI, bondStress, thermStack, pitotRatio, domeStress, domeThickness, dome, shock, schwesingerCK, vukCK, hSupport, hindle,
   handling, ballJoint, ballRadius, serrDefl, serrurier, airyN, airyEnd, periscope, fresnel, fresnelOblique, arCoat, wedge,
-  diopter, birefringence, deltaPrism, MASSFITS, massFit, pearson, fnSag, scaleSag, mirrorScaling, obliqueFlat, dlMirror, metalMirror };
+  diopter, birefringence, deltaPrism, MASSFITS, massFit, pearson, fnSag, scaleSag, mirrorScaling, obliqueFlat, dlMirror, metalMirror,
+  HARDSCALES, hardness, hardToY, yToHard, VCCURVES, vcLimit, vcCheck, prismPass, anamorphic, DOFELEMENTS, dofCount, airIndex, counterweight };
 if (typeof module !== 'undefined') module.exports = OMC;

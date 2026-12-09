@@ -31,7 +31,7 @@
   <meta name="apple-mobile-web-app-title" content="Opto-Mech">
   <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0f1216" media="(prefers-color-scheme: dark)">
-  <link rel="stylesheet" href="css/style.css?v=6">
+  <link rel="stylesheet" href="css/style.css?v=7">
   <script>
     // Apply the saved theme before first paint to avoid a flash.
     try { const t = localStorage.getItem('ehcrea.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) { /* storage unavailable */ }
@@ -43,7 +43,7 @@
       <img class="logo" src="icons/favicon.svg" alt="" width="30" height="30">
       <div>
         <h1>Opto-Mechanical Calculators</h1>
-        <p class="subtitle">Lens mounts, stress, windows &amp; prisms · Yoder &amp; Vukobratovich methods · v0.6</p>
+        <p class="subtitle">Lens mounts, stress, windows &amp; prisms · Yoder &amp; Vukobratovich methods · v0.7</p>
       </div>
     </div>
     <div class="toolbar">
@@ -73,7 +73,7 @@
 
   <dialog class="about" id="about" aria-labelledby="about-title">
     <form method="dialog"><button class="btn btn-icon about-close" title="Close" aria-label="Close">✕</button></form>
-    <div class="about-head"><img src="icons/favicon.svg" alt=""><div><h2 id="about-title">Opto-Mechanical Calculators</h2><p>Version 0.6 · by E. Tozlu</p></div></div>
+    <div class="about-head"><img src="icons/favicon.svg" alt=""><div><h2 id="about-title">Opto-Mechanical Calculators</h2><p>Version 0.7 · by E. Tozlu</p></div></div>
     <p>Free, browser-based calculators for the mechanical side of optical instruments: holding and preloading lenses, stress at lens seats and over temperature, glass strength and fracture, windows under pressure, prisms and their mounts, mirrors large and small, lightweight mirrors, flexures, lens barrels, athermal mounts, adhesive bonds and random vibration, with a library of 165 optical glasses, IR crystals, mirror substrates and metals. All calculations run in your browser.</p>
     <p>The equations and the worked examples come from P. R. Yoder Jr. and D. Vukobratovich, <i>Opto-Mechanical Systems Design</i>, 4th ed., Vols. 1 and 2 (CRC Press, 2015); each calculator names the volume and equations it uses, and the test suite reproduces 185 values from the book's design examples. Not affiliated with or endorsed by the authors or the publisher.</p>
     <p>Made by E. Tozlu. More engineering tools at <a href="https://tools.ehcrea.com" target="_blank" rel="noopener">tools.ehcrea.com</a> and projects at <a href="https://ehcrea.com" target="_blank" rel="noopener">ehcrea.com</a>.</p>
@@ -157,8 +157,8 @@
 
   <div class="toast" id="toast" role="status" hidden></div>
 
-  <script src="js/data.js?v=6"></script>
-  <script src="js/calc.js?v=6"></script>
-  <script src="js/app.js?v=6"></script>
+  <script src="js/data.js?v=7"></script>
+  <script src="js/calc.js?v=7"></script>
+  <script src="js/app.js?v=7"></script>
 </body>
 </html>

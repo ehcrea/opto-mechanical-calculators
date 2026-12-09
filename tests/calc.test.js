@@ -435,6 +435,34 @@ r = C.metalMirror({ D: 20 * IN, t: 20 * IN / 6, E: 42e6 * PSI, nu: 0.08, rho: 0.
 check('V2 DE 6.1', 'mirror weight (lb)', r.m / LB, 70.16, 0.001);
 check('V2 DE 6.1', 'self-weight sag (µin)', r.dy / IN * 1e6, 1.26, 0.002);
 
+// V2 Table 7.3: air index and its temperature coefficient at 20 °C (Eqs. 7.22-7.23)
+for (const [l, dn, nm1] of [[400, -9.478e-7, 2.780e-4], [550, -9.313e-7, 2.732e-4], [700, -9.245e-7, 2.712e-4], [850, -9.211e-7, 2.701e-4], [1000, -9.190e-7, 2.696e-4]]) {
+  r = C.airIndex({ lam: l * 1e-9, T: 20 });
+  check('V2 Tab 7.3', `dn_air/dT at ${l} nm`, r.dn, dn, 0.001);
+  check('V2 Tab 7.3', `n_air − 1 at ${l} nm`, r.nm1, nm1, 0.001);
+}
+
+// V1 Table 10.1 and Sec. 10.2: constraint counts
+check('V1 Sec 10.4', 'Kelvin clamp: cone + V + flat = 6', C.dofCount({ scone: 1, sv: 1, sflat: 1 }).C, 6, 1e-9);
+check('V1 Sec 10.4', 'Maxwell clamp: three V-grooves = 6', C.dofCount({ sv: 3 }).C, 6, 1e-9);
+check('V1 Sec 10.2.6', 'flex pivot, 3 leaf springs for 5 DOF: over by 4', C.dofCount({ leaf: 3, free: 1 }).over, 4, 1e-9);
+
+// V1 Fig. 2.10: VC-A holds 256 µg from 4 to 8 Hz, which meets 50 µm/s at 8 Hz
+check('V1 Fig 2.10', 'VC-A at 8 Hz from 256 µg (µm/s)', C.vcLimit(C.VCCURVES[4], 7.999) * 1e6, 50, 0.002);
+check('V1 Tab 2.3', 'VC-E displacement at 10 Hz (µm)', C.vcCheck({ f: 10, v: 3.12e-6 }).disp * 1e6, 0.04966, 0.001);
+
+// V1 Sec. 7.7 anamorphic prisms (no equations in the book): identities
+r = C.anamorphic({ n: 1.5168, A: Math.asin(Math.sin(Math.atan(1.5168)) / 1.5168), I1: Math.atan(1.5168) });
+check('V1 Sec 7.7', 'Brewster in, normal out: M = n', r.M, 1.5168, 1e-9);
+check('V1 Fig 7.55', 'reversed beam: M_back = 1/M', r.back, 1 / 1.5168, 1e-9);
+
+// V1 Fig. 3.22 hardness, digitized: round trip (the figure itself is approximate)
+check('V1 Fig 3.22', 'round trip Knoop 500 → Mohs → Knoop', C.hardness('mohs', C.hardness('knoop', 500).mohs).knoop, 500, 0.001);
+
+// V2 Sec. 7.8 counterweight: a lever force at the tip that nulls the droop is 3qL/8 + P (Roark)
+r = C.counterweight({ L: 2, R: 0.1, t: 0.003, E: 70e9, rho: 2700, mTip: 20, a: 2, c: 0.5, el: 0 });
+check('V2 Sec 7.8', 'force at the tip that nulls the droop (N)', r.F, 3 / 8 * r.q * 2 + 20 * C.G0, 1e-9);
+
 console.log(rows.join('\n'));
 console.log(`\n${pass} passed, ${fail} failed`);
 if (typeof process !== 'undefined') process.exitCode = fail ? 1 : 0;

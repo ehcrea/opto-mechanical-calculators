@@ -27,6 +27,7 @@ const UNITS = {
   time: { SI: ['h', 3600] }, cond: { SI: ['W/(m·K)', 1], US: ['BTU/(h·ft·°F)', 1.730735] }, cp: { SI: ['J/(kg·K)', 1], US: ['BTU/(lb·°F)', 4186.8] },
   sec: { SI: ['s', 1] }, life: { SI: ['years', 3.15576e7] }, vel: { SI: ['m/s', 1], US: ['in/s', IN] },
   rcompl: { SI: ['µrad/(N·m)', 1e-6], US: ['µrad/(lbf·in)', 1e-6 / (LBF * IN)] },
+  uvel: { SI: ['µm/s', 1e-6], US: ['µin/s', 2.54e-8] },
   nm: { SI: ['nm', 1e-9] }, nmcm: { SI: ['nm/cm', 1e-7] }, ks: { SI: ['×10⁻⁶ mm²/N', 1e-12] }, irr: { SI: ['W/m²', 1], US: ['W/in²', 1 / (IN * IN)] },
   none: { SI: ['', 1] }, pct: { SI: ['%', 0.01] }, waves: { SI: ['waves', 1] }
 };
@@ -130,6 +131,20 @@ function curve(W, H, pts, o) {
   if (o.mark && isFinite(o.mark[1])) { const x = F.X(o.mark[0]), y = F.Y(o.mark[1]); s += `<circle cx="${x}" cy="${y}" r="6" fill="var(--accent)"/><text x="${x + 10}" y="${y - 10}">${esc(o.mark[2] || '')}</text>`; }
   return s;
 }
+/* several series in display units: ser [{pts, label, color, w, dash}], optional marker [x, y, label] */
+function lines(W, H, ser, o) {
+  const P = ser.flatMap(c => c.pts).filter(p => isFinite(p[1]) && (!o.logy || p[1] > 0)), xs = P.map(p => p[0]), ys = P.map(p => p[1]).concat(o.mark ? [o.mark[1]] : []);
+  const ylo = o.logy ? Math.min(...ys) / 1.5 : Math.min(0, ...ys) * 1.08, yhi = Math.max(...ys) * (o.logy ? 1.5 : 1.08) || 1;
+  const F = frame(W, H, { x: o.x || [Math.min(...xs), Math.max(...xs)], y: [ylo, yhi], logx: o.logx, logy: o.logy, xl: o.xl, yl: o.yl });
+  let s = F.s;
+  ser.forEach(c => {
+    const q = c.pts.filter(p => isFinite(p[1]) && (!o.logy || p[1] > 0)); if (!q.length) return;
+    s += `<path d="${path(q, F.X, F.Y)}" fill="none" stroke="${c.color || 'var(--accent)'}" stroke-width="${c.w || 2.5}"${c.dash ? ` stroke-dasharray="${c.dash}"` : ''}/>`;
+    if (c.label) { const e = q[q.length - 1]; s += `<text x="${(F.X(e[0]) - 4).toFixed(1)}" y="${(F.Y(e[1]) - 5).toFixed(1)}" text-anchor="end" font-size="9" fill="${c.color || 'var(--accent)'}">${esc(c.label)}</text>`; }
+  });
+  if (o.mark && isFinite(o.mark[1])) { const x = F.X(o.mark[0]), y = F.Y(o.mark[1]); s += `<circle cx="${x}" cy="${y}" r="6" fill="var(--accent)"/><text x="${x + 10}" y="${y - 10}">${esc(o.mark[2] || '')}</text>`; }
+  return s;
+}
 const range = (a, b, n, log) => Array.from({ length: n + 1 }, (_, i) => log ? a * (b / a) ** (i / n) : a + (b - a) * i / n);
 const ARROW = id => `<defs><marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10Z" fill="var(--accent)"/></marker></defs>`;
 /* fracture toughness, Vol. 1 Table 11.2 (MPa·√m) */
@@ -225,6 +240,100 @@ function faceSketch(W, H, D, Dh) {
 const dot = (x, y, r = 5) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="var(--accent)" stroke="var(--surface)" stroke-width="1.5"/>`;
 /* construction sketch per calculator (called with this = the calculator) */
 const SKETCH = {
+  hardness(W, H, v, r) {
+    const keys = Object.keys(OMC.HARDSCALES), top = 74, bot = H - 20, Y = y => top + (y - 150) / (850 - 150) * (bot - top), dx = (W - 60) / keys.length;
+    let s = SKDEFS;
+    keys.forEach((k, i) => {
+      const S = OMC.HARDSCALES[k], x = 40 + dx * (i + 0.5), P = S.pts;
+      s += SK.line(x, Y(P[0][1]), x, Y(P.at(-1)[1]), 'stroke="var(--text)" stroke-width="1.5"');
+      let last = -99;
+      P.forEach(([val, y]) => { s += SK.line(x - 4, Y(y), x, Y(y), 'stroke="var(--text)"'); if (Math.abs(Y(y) - last) >= 12 && (last = Y(y))) s += `<text x="${(x - 6).toFixed(1)}" y="${(Y(y) + 4).toFixed(1)}" text-anchor="end" font-size="10">${nf(val, 3)}</text>`; });
+      s += `<text x="${x.toFixed(1)}" y="${top - 34}" text-anchor="middle" font-size="11">${esc(S.name.replace(' (kg/mm²)', '').replace('Rockwell ', 'R'))}</text>`;
+      s += `<text x="${x.toFixed(1)}" y="${top - 18}" text-anchor="middle" font-size="11" font-weight="600" fill="var(--accent)">${r[k] != null ? nf(r[k], 3) : '–'}</text>`;
+      if (r[k] != null) s += dot(x, Y(r.y), 4);
+    });
+    return s + `<line x1="20" x2="${W - 20}" y1="${Y(r.y).toFixed(1)}" y2="${Y(r.y).toFixed(1)}" stroke="var(--accent)" stroke-dasharray="5 4"/>` + SK.txt(16, 20, 'Fig. 3.22 redrawn: read across at one height');
+  },
+  vc(W, H, v, r) {
+    return sdofSketch(W, H, ['instrument on its table', 'isolators', 'damping'], (cx, by, mw) => {
+      let s = ''; for (let i = 0; i < 5; i++) { const x = cx - mw + 20 + i * (2 * mw - 40) / 4; s += `<path d="M${x - 10},${by + 26}q5,-6 10,0t10,0" fill="none" stroke="var(--accent)" stroke-width="2"/>`; }
+      return s + SK.txt(cx, by + 44, `floor: ${fq(r.v, 'uvel', 3)} rms at ${fq(v.f, 'hz', 3)}`, 'middle');
+    }) + SK.txt(16, 22, r.best ? `meets ${r.best.n}` : 'above every curve', 'start', r.best ? 'var(--ok)' : 'var(--err)');
+  },
+  anamorphic(W, H, v, r) {
+    // trace the beam centre and edges through two prisms; maths y-up, flipped when drawn
+    const rot = (p, a) => [p[0] * Math.cos(a) - p[1] * Math.sin(a), p[0] * Math.sin(a) + p[1] * Math.cos(a)];
+    const s0 = Math.min(H * 0.42, W * 0.2), A = v.A, n = v.n;
+    const tri = sz => [[0, sz * 0.6], [-sz * Math.tan(A / 2) * 1.0, sz * 0.6 - sz], [sz * Math.tan(A / 2) * 1.0, sz * 0.6 - sz]];
+    const phi = A / 2 - v.I1, T1 = tri(s0).map(p => rot(p, phi));
+    const polys = [T1.map(p => [p[0] + W * 0.28, p[1]])];
+    const dot2 = (p, q) => p[0] * q[0] + p[1] * q[1];
+    const trace = (p, d) => {
+      const out = [p]; let inside = -1;
+      for (let k = 0; k < 8; k++) {
+        let best = null;
+        polys.forEach((P, pi) => P.forEach((a, i) => { const b = P[(i + 1) % P.length], e = [b[0] - a[0], b[1] - a[1]], den = d[0] * e[1] - d[1] * e[0]; if (Math.abs(den) < 1e-12) return;
+          const w = [a[0] - p[0], a[1] - p[1]], t = (w[0] * e[1] - w[1] * e[0]) / den, u = (w[0] * d[1] - w[1] * d[0]) / den;
+          if (t > 1e-6 && u >= 0 && u <= 1 && (!best || t < best.t)) { let N = [e[1], -e[0]]; const L = Math.hypot(...N); N = [N[0] / L, N[1] / L]; best = { t, pi, N, q: [p[0] + t * d[0], p[1] + t * d[1]] }; } }));
+        if (!best) break;
+        let N = best.N; if (dot2(N, d) > 0) N = [-N[0], -N[1]];
+        const eta = inside < 0 ? 1 / n : n, ci = -dot2(N, d), kk = 1 - eta * eta * (1 - ci * ci);
+        out.push(best.q); p = best.q;
+        if (kk < 0) { d = [d[0] + 2 * ci * N[0], d[1] + 2 * ci * N[1]]; continue; }
+        d = [eta * d[0] + (eta * ci - Math.sqrt(kk)) * N[0], eta * d[1] + (eta * ci - Math.sqrt(kk)) * N[1]]; inside = inside < 0 ? best.pi : -1;
+      }
+      return { pts: out, d };
+    };
+    const yc = 0, w0 = Math.min(s0 * 0.22, 30), x0 = 10;
+    const c1 = trace([x0, yc], [1, 0]), psi = Math.atan2(c1.d[1], c1.d[0]), M = r.M;
+    // prism 2: mirror of prism 1 (y -> -y), scaled by M, rotated by psi, placed so the centre ray crosses it like prism 1
+    // prism 2 = prism 1 mirrored about the beam, scaled by M and turned to the deviated beam, entered at the same local point
+    const c1in = c1.pts[1], c1out = c1.pts[2], ex = c1in[0] - W * 0.28;
+    const T2l = T1.map(p => rot([p[0] * M, -p[1] * M], psi)), e2 = rot([ex * M, 0], psi), S = Math.max(W * 0.22, s0 * 1.3);
+    const at = [c1out[0] + c1.d[0] * S, c1out[1] + c1.d[1] * S], c2 = [at[0] - e2[0], at[1] - e2[1]];
+    polys.push(T2l.map(p => [p[0] + c2[0], p[1] + c2[1]]));
+    const rays = [-w0 / 2, 0, w0 / 2].map(o => trace([x0, yc + o], [1, 0]));
+    const ext = rays.map(t => { const q = t.pts.at(-1); return [...t.pts, [q[0] + t.d[0] * 2000, q[1] + t.d[1] * 2000]]; });
+    const all = polys.flat().concat(rays.flatMap(t => t.pts)), ys = all.map(p => p[1]), xs = all.map(p => p[0]);
+    const k = Math.min(1, (H - 70) / (Math.max(...ys) - Math.min(...ys) + 1), (W - 30) / (Math.max(...xs) - x0 + 40)), oy = (Math.max(...ys) + Math.min(...ys)) / 2;
+    const X = x => 10 + (x - x0) * k, Y = y => H / 2 + 8 - (y - oy) * k;
+    let s = SKDEFS + polys.map(P => SK.poly(P.map(p => [X(p[0]), Y(p[1])]), GLS)).join('');
+    s += `<clipPath id="ana-c"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath>` + ext.map((P, i) => `<path clip-path="url(#ana-c)" d="M${P.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join('L')}" fill="none" stroke="var(--accent)" stroke-width="${i === 1 ? 2 : 1.2}"${i === 1 ? '' : ' stroke-dasharray="4 3"'}/>`).join('');
+    return s + SK.txt(16, 22, `width ×${nf(r.M, 3)} per prism, ×${nf(r.pair, 3)} for the pair`) + SK.txt(16, H - 8, `n = ${nf(n, 4)}, apex ${fq(A, 'ang', 3)}, incidence ${fq(v.I1, 'ang', 3)}`);
+  },
+  dof(W, H, v, r) {
+    const names = ['Tx', 'Ty', 'Tz', 'Rx', 'Ry', 'Rz'], n = Math.max(6, r.C), bw = Math.min(56, (W - 40) / n - 6), y = H / 2 - 30, x0 = (W - n * (bw + 6)) / 2;
+    let s = SKDEFS;
+    for (let i = 0; i < n; i++) {
+      const x = x0 + i * (bw + 6), filled = i < r.C, extra = i >= 6;
+      s += `<rect x="${x.toFixed(1)}" y="${y}" width="${bw.toFixed(1)}" height="46" rx="5" fill="${extra ? 'var(--err)' : filled ? 'var(--accent)' : 'var(--surface)'}" fill-opacity="${filled ? 0.75 : 1}" stroke="var(--text)" stroke-width="1.5"/>`;
+      s += SK.txt(x + bw / 2, y + 28, i < 6 ? names[i] : '+', 'middle');
+    }
+    s += SK.txt(W / 2, y - 14, `${r.C} constraints on the six DOFs${r.over ? `: ${r.over} too many for ${r.want}` : r.under ? `: ${r.under} short of ${r.want}` : ''}`, 'middle');
+    const used = OMC.DOFELEMENTS.filter(([k]) => v[k] > 0).map(([k, c, name]) => `${Math.round(v[k])} × ${name.toLowerCase()}`).join(', ');
+    return s + SK.txt(W / 2, y + 76, used || 'no elements yet', 'middle') + SK.txt(W / 2, y + 96, 'slots are a tally, not the actual directions', 'middle', 'var(--text-3)');
+  },
+  airn(W, H, v, r) {
+    const cx = W / 2, h = Math.max(40, Math.min(110, H - 130)), cy = 58 + h / 2, w = Math.min(220, W * 0.5);
+    let s = SKDEFS + SK.line(16, cy, W - 16, cy, 'stroke="var(--accent)" stroke-width="2"') + `<rect x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" ${GLS}/>` + SK.txt(cx, cy + 5, 'glass', 'middle');
+    s += SK.txt(16, 22, `dn_air/dT = ${fq(r.dn, 'cte', 4)} at ${fq(v.T, 'temp', 3)}, λ ${fq(v.lam, 'slen', 3)}`) + SK.txt(16, 42, `air: n = ${nf(r.nAir, 9)}`);
+    if (v.nRel > 0) s += SK.txt(16, cy + h / 2 + 24, `n_rel = ${nf(v.nRel, 6)} (catalogue, relative to air)`) + SK.txt(16, cy + h / 2 + 44, `n_abs = n_rel·n_air = ${nf(r.nAbs, 7)}`);
+    return s;
+  },
+  cweight(W, H, v, r) {
+    const x0 = Math.max(120, W * 0.26), L = Math.min(W - x0 - 40, 420), k = L / v.L, cy = H * 0.42, th = 26, px = x0;
+    let s = SKDEFS + `<rect x="${px - 30}" y="${cy - 40}" width="22" height="${H - cy + 20}" ${MET}/>` + SK.txt(px - 34, cy - 46, 'mount', 'start');
+    s += `<rect x="${px}" y="${cy - th / 2}" width="${L}" height="${th}" fill="var(--surface-2)" stroke="var(--text)" stroke-width="2"/>`;
+    s += `<path d="M${px + L},${cy - th / 2 + 3}q8,${th / 2 - 3} 0,${th - 6}" ${GLS}/>` + SK.txt(px + L - 4, cy - th / 2 - 8, 'objective', 'end');
+    s += `<path d="M${px},${cy}Q${px + L * 0.6},${cy} ${px + L},${cy + 26}" fill="none" stroke="var(--text-2)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+    const ly = cy + th / 2 + 26, ax = px + v.a * k, cxw = px - Math.max(v.c * k, 56);
+    s += SK.line(Math.max(14, cxw), ly, ax, ly, 'stroke="var(--text)" stroke-width="4"') + `<circle cx="${px}" cy="${ly}" r="5" fill="var(--surface)" stroke="var(--text)" stroke-width="2"/>`;
+    s += SK.force(ax, ly - 2, ax, cy + th / 2 + 3, '') + SK.txt(ax - 8, ly + 18, `F = ${fq(r.F, 'force', 3)}`, 'end');
+    const cwx = Math.max(24, cxw);
+    s += SK.line(cwx, ly, cwx, ly + 26, 'stroke="var(--text)" stroke-width="2"') + `<rect x="${cwx - 14}" y="${ly + 26}" width="28" height="30" ${MET}/>` + SK.txt(cwx - 18, ly + 46, `${fq(r.mc, 'mass', 3)}`, 'end');
+    s += SK.dim(px, ly + 92, ax, ly + 92, `a = ${fq(v.a, 'len', 3)}`) + SK.gravity(W - 30, H - 60, 28);
+    return s + SK.txt(16, 22, `droop ${fq(r.tip, 'slen', 3)} at the tip cancelled`) + SK.txt(16, 42, 'dashed: without the counterweight', 'start', 'var(--text-3)');
+  },
   vibration(W, H, v, r) {
     return sdofSketch(W, H, [SKV('m', v.m, 'mass'), SKV('k', v.k, 'stiff'), `ζ = ${nf(v.zeta, 3)}`], (cx, by, mw) => {
       let s = ''; for (let i = 0; i < 5; i++) { const x = cx - mw + 20 + i * (2 * mw - 40) / 4; s += `<path d="M${x - 10},${by + 26}q5,-6 10,0t10,0" fill="none" stroke="var(--accent)" stroke-width="2"/>`; }
@@ -566,6 +675,23 @@ const CALCS = [
 { id: 'materials', group: 'Materials', title: 'Materials library', lib: true,
   ref: 'Vol. 1 Tables 3.2, 3.12, 3.17, 6.1 · figures of merit Sec. 3.3' },
 
+{ id: 'hardness', group: 'Materials', title: 'Hardness scale conversion', ref: 'Vol. 1 Sec. 3.9, Fig. 3.22',
+  intro: 'Approximate conversion between Knoop, Brinell, Mohs and Rockwell B, C, M and R hardness, read from the book\'s comparison chart.',
+  inputs: [{ id: 'sc', label: 'Scale you have', type: 'select', def: 'knoop', opts: Object.entries(OMC.HARDSCALES).map(([k, s]) => [k, s.name]) },
+    { id: 'x', label: 'Hardness value', q: 'none', def: 610, note: 'N-BK7 is about 610 Knoop' }],
+  example: { label: 'Sapphire, Mohs 9', src: 'Fig. 3.22', vals: { sc: 'mohs', x: 9 }, book: [['corundum (sapphire) on the Mohs scale', 9, 'none']] },
+  compute: v => OMC.hardness(v.sc, +v.x),
+  hero: r => ['Knoop hardness (kg/mm²)', r.knoop, 'none'],
+  results: r => Object.entries(OMC.HARDSCALES).map(([k, s]) => [s.name, r[k], 'none']),
+  flags: r => [r.knoop == null ? ['Beyond the Knoop scale of the chart.', false] : r.knoop < 100 ? ['Below 100 Knoop: very soft, hard to polish and easily damaged in handling (Sec. 3.9).', false]
+    : r.knoop > 750 ? ['Above 750 Knoop: a hard material (Sec. 3.9).', true] : ['Between 100 and 750 Knoop: moderate hardness, like most optical glasses.', true],
+    ['An approximate empirical comparison: the book stresses that hardness scales do not convert exactly.', true]],
+  draw(W, H, v, r) {
+    const pts = range(1, 10, 90).map(m => [m, OMC.hardness('mohs', m).knoop]).filter(p => p[1] != null);
+    return curve(W, H, pts, { logy: true, xl: 'Mohs hardness', yl: 'Knoop hardness (kg/mm²)', mark: r.mohs != null && r.knoop != null ? [r.mohs, r.knoop, ''] : null });
+  },
+  method: ['Every scale was read off Fig. 3.22 at its labelled ticks. A value is converted through its height on the common chart, interpolating linearly between ticks (in log for Knoop and Brinell)', 'Knoop < 100 kg/mm²: very soft; > 750: hard (Sec. 3.9)'],
+  notes: ['Expect 10 to 20 % scatter, more near the ends of a scale; for a real part use the measured value in the material tables of Chapter 3.', 'Crystal hardness depends on the orientation of the surface to the crystal axes.'] },
 { id: 'vibration', group: 'Environment', title: 'Random vibration response', ref: 'Vol. 1 Sec. 2.2.4, Eqs. 2.1–2.2 (Miles equation)',
   intro: 'Single-degree-of-freedom estimate of how hard a mounted optic is shaken by a flat random-vibration input. Design to the 3σ level.',
   inputs: [{ h: 'Mounted optic' }, { id: 'm', label: 'Moving mass', q: 'mass', def: 2 }, { id: 'k', label: 'Mount stiffness', q: 'stiff', def: 1.5e5 },
@@ -606,6 +732,31 @@ const CALCS = [
   method: ['A_rms = √((π/2)·fn·Q·PSD) in g (Eq. 1.29); X_rms = A_rms·g/(4π²fn²) (Eq. 1.30); design to 3σ', 'x(t) = x1·e^(−π·fn·t/Q)·cos(2π·fn·t·√(1 − 1/(4Q²))) (Eq. 1.31)', 't(1 %) = ln(100)·Q/(π·fn) = 1.466·Q/fn (Eq. 1.32)', 'Step overshoot 1 + exp(−πζ/√(1 − ζ²)), ζ = 1/(2Q)'],
   notes: ['Eq. 1.31 is written for an instantaneous step; a real shock with finite rise time gives less response, so these are worst-case figures.', 'For a flat PSD the rms acceleration grows as √fn and the displacement falls as fn^−1.5: stiffening helps settling and displacement, not acceleration.'] },
 
+{ id: 'vc', group: 'Environment', title: 'Vibration criteria (VC curves)', ref: 'Vol. 1 Sec. 2.2.4, Fig. 2.10, Table 2.3; Vol. 2 Table 1.5',
+  intro: 'Which generic vibration criterion a measured floor vibration meets, the displacement and acceleration it means, and the detail size it supports.',
+  inputs: [{ id: 'f', label: 'One-third octave band centre', q: 'hz', def: 16 }, { id: 'kind', label: 'You measured', type: 'select', def: 'vel', opts: [['vel', 'rms velocity'], ['acc', 'rms acceleration'], ['disp', 'rms displacement']] },
+    { id: 'vv', label: 'rms velocity', q: 'uvel', def: 10e-6, show: v => v.kind === 'vel' }, { id: 'aa', label: 'rms acceleration', q: 'g', def: 1e-4, show: v => v.kind === 'acc' },
+    { id: 'dd', label: 'rms displacement', q: 'slen', def: 0.1e-6, show: v => v.kind === 'disp' }],
+  example: { label: 'VC-E at 10 Hz', src: 'Table 2.3', vals: { f: 10, kind: 'vel', vv: 3.12e-6 }, book: [['VC-E level', 3.12e-6, 'uvel']] },
+  compute: v => {
+    if (!(v.f > 0)) return { error: 'Frequency must be positive.' };
+    const w = 2 * Math.PI * v.f, vel = v.kind === 'acc' ? v.aa * G0 / w : v.kind === 'disp' ? v.dd * w : v.vv;
+    return OMC.vcCheck({ f: v.f, v: vel });
+  },
+  hero: r => ['rms velocity', r.v, 'uvel'],
+  results: r => [['rms displacement', r.disp, 'slen'], ['rms acceleration', r.accG, 'g'], ...r.lim.map(c => [`${c.n} at this frequency`, c.lim, 'uvel', '', c.lim == null ? '' : r.v <= c.lim ? 'good' : 'bad'])],
+  flags: (r, v) => [...(v.f < 1 || v.f > 80 ? [['The VC curves run from 1 to 80 Hz (8 Hz for the ISO curves, 4 Hz for VC-A and VC-B).', false]] : []),
+    r.best ? [`Meets ${r.best.n}: ${r.best.use}${r.best.d ? ` Detail size about ${fq(r.best.d, 'slen', 2)}.` : ''}`, true] : ['Above every curve at this frequency, or outside its range.', false],
+    ['A site complies only if every one-third octave band lies below the curve; check each band.', true]],
+  draw(W, H, v, r) {
+    const fs = range(1, 80, 60, true), cols = ['var(--text-3)', 'var(--text-3)', 'var(--text-3)', 'var(--text-3)'];
+    const ser = OMC.VCCURVES.map((c, i) => ({ pts: fs.map(f => [f, OMC.vcLimit(c, f)]).filter(p => p[1] != null).map(p => [p[0], toDisp(p[1], 'uvel')]), color: i < 4 ? cols[i] : 'var(--text-2)', w: r.best && r.best.n === c.n ? 3 : 1.3, label: c.n.replace(' (ISO)', ''), dash: i < 4 ? '5 4' : '' }));
+    if (r.best) ser.find(s => s.label === r.best.n.replace(' (ISO)', '')).color = 'var(--ok)';
+    return lines(W, H, ser, { logx: true, logy: true, xl: 'one-third octave band (Hz)', yl: `rms velocity (${U('uvel')[0]})`, x: [1, 100], mark: [v.f, toDisp(r.v, 'uvel'), 'measured'] });
+  },
+  method: ['Velocity criteria, rms in one-third octave bands: ISO workshop 800, office 400, residential 200, operating theatre 100 µm/s; VC-A 50, B 25, C 12.5, D 6.25, E 3.12, F 1.56, G 0.78 µm/s (Table 2.3)',
+    'VC-A and VC-B: constant 256 and 128 µg from 4 to 8 Hz, so the velocity limit is a·g/(2πf) there (Fig. 2.10)', 'Displacement = v/(2πf); acceleration = 2πf·v (sinusoid in each band)'],
+  notes: ['The curves assume the equipment sits on rigid, damped tables; amplification by table resonances is not included.', 'Below 8 Hz the ISO curves rise in the figure; this calculator does not judge ISO compliance there.'] },
 { id: 'lens-weight', group: 'Lens mounting', title: 'Lens weight and centre of gravity', ref: 'Vol. 1 Sec. 4.3, Eqs. 4.1–4.9',
   intro: 'Volume, mass and axial CG of a singlet with spherical or flat surfaces, integrated exactly over the aperture.',
   inputs: [{ mat: 'mat', label: 'Lens material', cats: GLASS, map: { rho: 'rho' } }, { h: 'Geometry' },
@@ -1169,6 +1320,25 @@ const CALCS = [
     'I1 = θ + U′, I2 = 2θ − I1′ (Eqs. 7.114–7.115); TIR when I2 ≥ asin(1/n) (Eq. 7.11)', 'a = 0.1A, B = 1.483A, C = 2.414A, t1 = 0.667A, t2 = 0.824A, tA = 2.982A, V = 1.503A³ (Design Example 7.26)'],
   notes: ['The proportions are those of Design Example 7.26 (θ = 25.916°). θ moves by only about half a degree across the usable glasses (Fig. 7.39), so they hold as estimates.', 'Collimated light only: the tilted entrance and exit faces add aberrations in a converging beam. The base is silvered or aluminized.'] },
 
+{ id: 'anamorphic', group: 'Windows and prisms', title: 'Anamorphic prism pair', ref: 'Vol. 1 Sec. 7.7, Fig. 7.55',
+  intro: 'Beam-width magnification of a prism used away from minimum deviation, and of two identical prisms in opposition, which cancel the deviation.',
+  inputs: [{ mat: 'gl', label: 'Glass', cats: ['Optical glass (Schott)'], map: { n: 'nd' } }, { id: 'n', label: 'Refractive index', q: 'none', def: 1.785 },
+    { id: 'A', label: 'Apex angle', q: 'ang', def: Math.asin(Math.sin(Math.atan(1.785)) / 1.785) }, { id: 'I1', label: 'Angle of incidence', q: 'ang', def: Math.atan(1.785), note: 'Brewster angle = atan n' },
+    { id: 'w', label: 'Input beam width', q: 'len', def: 2 * mm }],
+  example: { label: 'Brewster entry, normal exit', src: 'Identity M = n (Sec. 7.7 has no equations)', vals: { n: 1.5168, I1: Math.atan(1.5168), A: Math.asin(Math.sin(Math.atan(1.5168)) / 1.5168) }, book: [['one prism', 1.5168, 'none'], ['pair', 1.5168 ** 2, 'none']] },
+  compute: v => OMC.anamorphic(v),
+  hero: r => ['Pair magnification M²', r.pair, 'none'],
+  results: (r, v) => [['One prism, M', r.M, 'none'], ['Beam width after one prism', v.w * r.M, 'len'], ['Beam width after the pair', v.w * r.pair, 'len'], ['Deviation of one prism', r.dev, 'ang'],
+    ['Deviation of the pair', 0, 'ang'], ['Internal angle I1′', r.I1p, 'ang'], ['Exit angle I2′', r.I2p, 'ang'], ['Brewster angle', r.brewster, 'ang'], ['Same pair, beam reversed (1/M²)', 1 / r.pair, 'none']],
+  flags: (r, v) => [Math.abs(v.I1 - r.brewster) < 1 * D2R ? ['Entry at Brewster\'s angle: p-polarized light goes in without reflection loss.', true] : ['Away from Brewster\'s angle: coat the entrance face or expect several per cent loss.', false],
+    ...(r.normalExit ? [['Normal exit: the magnification equals n per prism.', true]] : []), ...(r.M < 1 ? [['M below 1: the prism compresses the beam; turn it round to expand.', true]] : [])],
+  draw(W, H, v, r) {
+    const cap = Math.max(6, 2 * r.pair), pts = range(0, 89, 178).map(a => [a, OMC.prismPass(v.n, v.A, a * D2R)]).filter(p => p[1] && p[1].M * p[1].M <= cap);
+    return lines(W, H, [{ pts: pts.map(p => [p[0], p[1].M]), label: 'one prism', color: 'var(--text-2)' }, { pts: pts.map(p => [p[0], p[1].M * p[1].M]), label: 'pair' }],
+      { xl: 'angle of incidence (°)', yl: 'magnification', mark: [v.I1 / D2R, r.pair, ''] });
+  },
+  method: ['I1′ = asin(sin I1 / n); I2 = A − I1′; I2′ = asin(n·sin I2)', 'M = (cos I1′·cos I2′)/(cos I1·cos I2): width out over width in, in the plane of refraction only', 'Two identical prisms in opposition: M², with zero deviation and no chromatic spread (Fig. 7.55b)', 'Brewster entry (I1 = atan n) with normal exit (A = I1′) gives M = n'],
+  notes: ['Sec. 7.7 describes anamorphic prisms without equations; these are standard refraction formulas. Fig. 7.55 shows magnifications of 0.693, 0.480 and 1.443 for different set-ups.', 'Typical use: making an elliptical diode-laser beam round. The pair offsets the axis sideways but does not tilt it.'] },
 { id: 'plate', group: 'Windows and prisms', title: 'Plate image shift', ref: 'Vol. 1 Sec. 7.2.2, Eqs. 7.3–7.4',
   intro: 'Axial focus shift from a plane-parallel plate in a converging beam, and the sideways shift of a ray when the plate is tilted.',
   inputs: [{ mat: 'gl', label: 'Plate material', cats: ['Optical glass (Schott)', 'IR & crystal optics'], map: { n: 'nd' } },
@@ -1597,7 +1767,7 @@ const CALCS = [
     return hbars(W, H, r.all.map(([k, m]) => [short[k], m, k === v.cls]), 'mass');
   },
   method: ['W = k·D^n with W in kg and D in m: solid 246·D^2.92, conventional lightweight 120·D^2.82, all lightweight 82·D^2.95, structured 68·D^2.90, contoured 106·D^2.71, ultra-lightweight 53·D^2.67, beryllium 26·D^2.31 (Eqs. 2.82–2.93)',
-    'Pearson: (face area)^1.5 / volume > 7 means lightweight (Sec. 2.9)', 'Δy = Δy_ref·(d/d_ref)²·[(d/h)/(d/h)_ref]²·(ρ/ρ_ref)·[(1 − ν²)/(1 − ν_ref²)]·(E_ref/E) (Eq. 5.4)', 'fn ≈ (1/2π)·√(g/Δy) (Sec. 2.2.4)'],
+    'Pearson: (face area)^1.5 / volume > 7 means lightweight (Sec. 2.9)', 'Δy = Δy_ref·(d/d_ref)²·[(d/h)/(d/h)_ref]²·(ρ/ρ_ref)·[(1 − ν²)/(1 − ν_ref²)]·(E_ref/E) (Eq. 5.4)', 'fn ≈ (1/2π)·√(g/Δy) (Vol. 2 Eq. 1.16, Sec. 1.7.1)'],
   notes: ['Valente (1990) fitted 13 solid and 48 lightweight mirrors; the beryllium and ultra-lightweight fits rest on few designs.', 'Eq. 5.4 assumes the same support geometry, scaled with the mirror.', 'Table 2.6 lists Pearson ratios for contoured backs: flat back 4.9, concentric meniscus 5.3, tapered back 8.9, single arch 15.8.'] },
 
 { id: 'dlsize', group: 'Large mirrors', title: 'Largest diffraction-limited mirror', ref: 'Vol. 2 Sec. 2.2.1, Eqs. 2.4–2.5, Design Example 2.1',
@@ -1681,6 +1851,24 @@ const CALCS = [
   method: ['Plug: σ = 2.58·exp(−3.35·d0/d)·ρg·d·(d/h), 0.1 ≤ d0/d ≤ 0.8 (Eq. 5.12)', 'Edge ring: σ = [0.647 − 0.467·(d0/d) − 0.201·(d0/d)²]·ρg·d·(d/h) (Eq. 5.13)', 'Both are empirical fits to plate theory for ν = 0.3'],
   notes: ['Design Example 5.3 takes d = 8 m for the 8.2 m VLT mirror; with 8.2 m the stress is 16.6 MPa.', 'Design Example 5.2 (Mayall, 4 m fused silica) gives 526 kPa, which this calculator reproduces with its default inputs.'] },
 
+{ id: 'dof', group: 'Flexures', title: 'Constraint counter', ref: 'Vol. 1 Sec. 10.2, Table 10.1',
+  intro: 'Counts the degrees of freedom a set of struts, leaf springs and ball or cylinder contacts removes from a rigid body, and whether it is under- or over-constrained.',
+  inputs: [{ h: 'Elements (constraints each)' }, ...OMC.DOFELEMENTS.map(([k, c, name]) => ({ id: k, label: `${name} (${c})`, q: 'none', def: { scone: 1, sv: 1, sflat: 1 }[k] || 0 })),
+    { h: 'Intent' }, { id: 'free', label: 'DOFs meant to stay free', q: 'none', def: 0, note: '1 for a pivot or a slide' }],
+  example: { label: 'Cross-spring flex pivot of Fig. 10.30', src: 'Sec. 10.2.6, three leaf springs for one free rotation', vals: { strut: 0, leaf: 3, folded: 0, cls: 0, sflat: 0, sv: 0, scone: 0, cflat: 0, cv: 0, free: 1 }, book: [['overdetermined by', 4, 'none']] },
+  compute: v => OMC.dofCount(v),
+  hero: r => ['Constraints', r.C, 'none'],
+  results: r => [['Constraints wanted (6 − free)', r.want, 'none'], ['Over-constrained by', r.over, 'none', '', r.over ? 'bad' : 'good'], ['Under-constrained by', r.under, 'none', '', r.under ? 'bad' : 'good'], ['DOFs the body keeps', r.free, 'none']],
+  flags: r => [r.over ? [`Over-constrained by ${r.over}: the elements fight each other through tolerances and temperature unless made very accurately (Sec. 10.2.1).`, false]
+    : r.under ? [`${r.under} more DOF free than intended: the body can still move that way.`, false] : ['Exactly constrained (statically determined), by count.', true],
+    ['A count cannot tell when two constraints act on the same DOF, such as parallel struts. Check the direction of each one.', true]],
+  draw(W, H, v, r) {
+    const items = OMC.DOFELEMENTS.filter(([k]) => v[k] > 0).map(([k, c, name]) => [`${Math.round(v[k])} × ${name}`, c * Math.round(v[k]), true]);
+    if (items.length > 1) items.push(['Total', r.C, false]);
+    return items.length ? hbars(W, H, items, 'none', [`${r.want} needed`, r.want]) : '';
+  },
+  method: ['Constraints: strut 1, leaf spring 3, folded leaf spring 1, constricted leaf spring 2 (Sec. 10.2); sphere on a flat 1, in a V-groove 2, in a cone 3; cylinder on a flat 2, in a V-groove 3 (Table 10.1)', 'A rigid body has six DOFs; over-constraint = Σ − (6 − free)'],
+  notes: ['Kelvin clamp: cone + V-groove + flat = 6. Maxwell clamp: three V-grooves = 6 (Sec. 10.4).', 'The book\'s cross-spring pivot with leaf springs is (3 × 3) − 5 = 4 times overdetermined; whether that matters depends on the tolerances.'] },
 { id: 'strut', group: 'Flexures', title: 'Strut stiffness', ref: 'Vol. 1 Eqs. 10.1–10.5, Design Examples 10.2–10.4',
   intro: 'Axial and lateral stiffness of a plain rod, a stepped rod, or a rod with thin blade flexures at its ends.',
   inputs: [{ id: 'type', label: 'Strut', type: 'select', def: 'rod', opts: [['rod', 'Plain rod'], ['stepped', 'Stepped rod (1:5:1)'], ['blade', 'Blade-flexure ends (1:5:1)']] },
@@ -1793,6 +1981,46 @@ const CALCS = [
   notes: ['Design Example 7.4 gives δ_G for BK7 as +4.33 ppm/K; Design Example 7.5 uses −4.33 ppm/K for the same glass. Check the sign convention of your data source.',
     'Design Example 7.4 prints α = 8.5 ppm/K for the stainless barrel but computes with 9.9 ppm/K; the tests use 9.9 and reproduce its 0.0222 mm.', 'Thin-lens model: a thick lens system needs a ray trace at the temperature extremes.'] },
 
+{ id: 'airn', group: 'Structures and athermalization', title: 'Refractive index of air', ref: 'Vol. 2 Sec. 7.5.4, Eqs. 7.21–7.23, Table 7.3',
+  intro: 'Index of air and its change with temperature at any wavelength, and a glass\'s catalogue (relative) index turned into the absolute index.',
+  inputs: [{ id: 'lam', label: 'Wavelength', q: 'slen', def: 0.55e-6 }, { id: 'T', label: 'Temperature', q: 'temp', def: 20 },
+    { h: 'Glass (optional)' }, { mat: 'gl', label: 'Glass', cats: ['Optical glass (Schott)'], map: { nRel: 'nd' } },
+    { id: 'nRel', label: 'Index relative to air', q: 'none', def: 1.5168, note: '0 = skip' }, { id: 'dnRel', label: 'dn/dT relative to air', q: 'cte', def: 1.1e-6, note: 'from the glass catalogue' }],
+  example: { label: 'Table 7.3, 550 nm at 20 °C', src: 'Table 7.3', vals: { lam: 0.55e-6, T: 20 }, book: [['dn_air/dT', -9.313e-7, 'cte'], ['n_air − 1', 2.732e-4, 'none']] },
+  compute: v => v.lam > 0.2e-6 ? OMC.airIndex(v) : { error: 'Wavelength must be above 0.2 µm for the Edlén formula.' },
+  hero: r => ['dn_air/dT', r.dn, 'cte'],
+  results: (r, v) => [['n_air − 1 at this temperature', r.nm1, 'none'], ['n_air − 1 at 15 °C (Eq. 7.22)', r.n15, 'none'],
+    ...(v.nRel > 0 ? [['Absolute index − relative index (Eq. 7.21)', r.nAbs - v.nRel, 'none'], ['Absolute dn/dT of the glass', r.dnAbs, 'cte']] : [])],
+  flags: () => [['Air index falls about 0.93 ppm per kelvin; in vacuum a lens sees its absolute index, so use the absolute dn/dT there.', true]],
+  draw(W, H, v, r) {
+    const pts = range(0.35, 2, 66).map(l => [l, OMC.airIndex({ lam: l * 1e-6, T: v.T }).dn * 1e6]);
+    return curve(W, H, pts.map(p => [p[0], -p[1]]), { ylo: 0.85, xl: 'wavelength (µm)', yl: '−dn_air/dT (ppm/K)', mark: [v.lam * 1e6, -r.dn * 1e6, 'this wavelength'] });
+  },
+  method: ['(n15 − 1)·10⁸ = 6432.8 + 2 949 810/(146 − 1/λ²) + 25 540/(41 − 1/λ²), λ in µm (Eq. 7.22, Edlén)', 'dn_air/dT = −0.003861·(n15 − 1)/(1 + 0.00366·T)², T in °C (Eq. 7.23, Penndorf)',
+    'n_T − 1 = (n15 − 1)·(0.003861/0.00366)/(1 + 0.00366·T), the integral of Eq. 7.23', 'n_abs = n_rel·n_air (Eq. 7.21); dn_abs/dT = n_air·dn_rel/dT + n_rel·dn_air/dT'],
+  notes: ['Standard pressure is assumed; the book\'s equations carry no pressure or humidity term.', 'The integral reproduces the n_air − 1 column of Table 7.3 to within 0.05 %.'] },
+{ id: 'cweight', group: 'Structures and athermalization', title: 'Counterweight compensation', ref: 'Vol. 2 Sec. 7.8 (beam formulas: Roark)',
+  intro: 'Counterweight and lever that cancel the gravity droop at the end of a cantilevered telescope tube, at every elevation, in the manner of Fraunhofer\'s Dorpat refractor.',
+  inputs: [{ h: 'Tube' }, { mat: 'mt', label: 'Tube material', cats: METAL, map: { E: 'E', rho: 'rho' } }, { id: 'L', label: 'Length from the pivot', q: 'len', def: 1.5 },
+    { id: 'R', label: 'Mean radius', q: 'len', def: 100 * mm }, { id: 't', label: 'Wall thickness', q: 'len', def: 3 * mm }, { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 68.2 * GPa }, { id: 'rho', label: 'Density', q: 'dens', def: 2680 },
+    { id: 'mTip', label: 'Mass at the free end', q: 'mass', def: 15, note: 'e.g. the objective in its cell' },
+    { h: 'Counterweight lever' }, { id: 'a', label: 'Lever pushes the tube at', q: 'len', def: 1.2, note: 'distance from the pivot' }, { id: 'c', label: 'Counterweight arm behind the pivot', q: 'len', def: 0.4 },
+    { id: 'el', label: 'Elevation', q: 'ang', def: 0, note: '0 = horizontal' }],
+  example: { label: 'Lever at the tip', src: 'Roark: the force that nulls the tip is 3qL/8 + P', vals: { L: 1.5, R: 0.1, t: 0.003, E: 68.2e9, rho: 2680, mTip: 15, a: 1.5, c: 0.4, el: 0 },
+    book: [['lever force', 3 / 8 * 2680 * 2 * Math.PI * 0.1 * 0.003 * G0 * 1.5 + 15 * G0, 'force']] },
+  compute: v => v.a > 0 && v.a <= v.L && v.c > 0 ? OMC.counterweight(v) : { error: 'The lever must push between the pivot and the end of the tube, and the counterweight arm must be positive.' },
+  hero: r => ['Counterweight mass', r.mc, 'mass'],
+  results: r => [['Tip droop without compensation', r.tip, 'slen'], ['Lever force on the tube', r.F, 'force'], ['Largest droop left along the tube', r.resid, 'slen'], ['Tube mass', r.mTube, 'mass'], ['Moment left at the pivot', r.Mpivot, 'torque']],
+  flags: r => [['Droop and lever force both scale with the cosine of elevation, so one counterweight compensates at every pointing angle (Sec. 7.8).', true],
+    r.resid > 0.2 * r.tip ? ['Much droop remains between pivot and tip: move the lever point toward the tip.', false] : ['Lever placement leaves little droop along the tube.', true]],
+  draw(W, H, v, r) {
+    const P = r.prof.map(p => [toDisp(p[0], 'len'), toDisp(p[1], 'slen'), toDisp(p[2], 'slen')]);
+    return lines(W, H, [{ pts: P.map(p => [p[0], p[1]]), label: 'no counterweight', color: 'var(--text-2)', dash: '6 4' }, { pts: P.map(p => [p[0], p[2]]), label: 'compensated' }],
+      { xl: `distance from the pivot (${U('len')[0]})`, yl: `droop (${U('slen')[0]})` });
+  },
+  method: ['Thin-wall tube: I = πR³t, weight per length q = ρ·2πRt·g', 'Cantilever droop: qx²(6L² − 4Lx + x²)/(24EI) + Px²(3L − x)/(6EI) (Roark)', 'Upward lever force F at a: Fx²(3a − x)/(6EI) for x ≤ a, Fa²(3x − a)/(6EI) beyond; F is chosen to null the tip',
+    'Counterweight mass = F·a/(g·c); all forces scale with cos(elevation)'],
+  notes: ['Sec. 7.8 describes counterweight compensation (Fraunhofer\'s 1824 Dorpat refractor; the Gemini near-infrared spectrograph collimator) without equations; the beam formulas are standard.', 'Sec. 7.9 covers optical compensation instead: pentaprisms and pentamirrors, optical hinges, and lenses turned about their rear nodal point.'] },
 { id: 'truss', group: 'Structures and athermalization', title: 'Athermal truss', ref: 'Vol. 2 Eqs. 7.18–7.19, Design Example 7.3',
   intro: 'Proportions of a two-material triangular truss whose vertex-to-base height grows with temperature at a chosen rate, for example zero or that of the mirror.',
   inputs: [{ mat: 'ms', label: 'Side members', cats: METAL, map: { aL: 'a' } }, { mat: 'mb', label: 'Base member', cats: METAL, map: { aB: 'a' } },
