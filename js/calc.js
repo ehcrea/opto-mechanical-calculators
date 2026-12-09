@@ -689,11 +689,87 @@ function wedge({ n, V, th, beta, I, nf }) {
   return { dev, exact, dn, disp, risley, R0, R1, Rs, co, T2: (1 - Rs) ** 2, ghost: Rs * Rs, ghostAng: 2 * n * th };
 }
 
+/* C9. Eyepiece dioptre adjustment (Vol. 1 Sec. 5.5.6, Eqs. 5.5-5.6, Design Example 5.2).
+   fE focal length (m), Dr dioptre range each side, phi ring rotation each side (rad), starts = thread starts. */
+function diopter({ fE, Dr, phi, starts }) {
+  const perD = fE * fE;                              // Eq. 5.5: m of travel per dioptre (fE in m, 1 D = 1/m)
+  const travel = 2 * Dr * perD, lead = travel * Math.PI / phi;   // Eq. 5.6: lead = travel * 360 / (2 phi)
+  const n = Math.max(1, Math.round(starts || 1));
+  return { perD, half: Dr * perD, travel, lead, pitch: lead / n, n };
+}
+
+/* D7. Stress birefringence (Vol. 1 Eq. 3.8, Sec. 11.4.3). Ks in m^2/N (catalogue 10^-6 mm^2/N = 10^-12 m^2/N), S in Pa, t in m.
+   tol: permitted OPD per path length (dimensionless; 10 nm/cm = 1e-6). */
+function birefringence({ Ks, S, t, tol, lam }) {
+  const OPD = Ks * S * t, perLen = Ks * S;
+  return { OPD, perLen, waves: lam ? OPD / lam : null, Sallow: tol / Ks, OPDallow: tol * t, ok: perLen <= tol };
+}
+
+/* H4. Delta prism (Vol. 1 Sec. 7.5.5, Eqs. 7.111-7.115, Design Examples 7.24-7.26). n index, A aperture (m),
+   EFL, EP and half field hfov of the telescope for the TIR check. */
+function deltaPrism({ n, A, rho, EFL, EP, hfov }) {
+  const f = th => Math.asin(Math.sin(th) / n) - (4 * th - Math.PI / 2);   // Eq. 7.111 minus Eq. 7.112
+  let lo = 22.5 * D2R, hi = 30 * D2R;
+  if (!(n > 1) || f(lo) * f(hi) > 0) return { error: 'No apex angle closes the path for this index: use a glass with n above about 1.5.' };
+  for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; f(lo) * f(m) <= 0 ? hi = m : lo = m; }
+  const th = (lo + hi) / 2, I1p0 = 4 * th - Math.PI / 2;
+  const Hp = EFL * Math.tan(hfov), U = Math.atan((Hp + EP / 2) / EFL);      // Eq. 7.113
+  const I1 = th + U, I1p = Math.asin(Math.sin(I1) / n), I2 = 2 * th - I1p;  // Eqs. 7.114, 7.1, 7.115
+  const Ic = Math.asin(1 / n);                                                 // Eq. 7.11
+  const V = 1.503 * A ** 3;                                                    // Eq. 7.122 (DE 7.26 proportions)
+  return { th, apex: 2 * th, omega: Math.PI / 2 - th, I1p0, Hp, U, I1, I1p, I2, Ic, margin: I2 - Ic, tir: I2 >= Ic,
+    dims: [['a', 0.1 * A, 'edge land (Eq. 7.66)'], ['B', 1.483 * A, 'entrance and exit faces (Eq. 7.117)'], ['C', 2.414 * A, 'silvered base (Eq. 7.118)'],
+      ['t1', 0.667 * A, '(Eq. 7.119)'], ['t2', 0.824 * A, '(Eq. 7.120)']], tA: 2.982 * A, V, m: V * rho };
+}
+
+/* K8. Mirror mass scaling laws (Vol. 2 Sec. 2.9, Eqs. 2.82-2.93), Pearson's ratio, sag scaling (Eq. 5.4)
+   and the frequency from self-weight sag fn = (1/2pi)sqrt(g/delta). */
+const MASSFITS = {
+  solid: [246, 2.92, 'All solid mirrors, 6:1 (Eqs. 2.82, 2.86)'], conv: [120, 2.82, 'Conventional lightweight, 30–40 % of solid (Eqs. 2.83, 2.92)'],
+  lw: [82, 2.95, 'All lightweight mirrors (Eq. 2.87)'], struct: [68, 2.90, 'Structured (cored) mirrors (Eq. 2.88)'], contour: [106, 2.71, 'Contoured-back mirrors (Eq. 2.89)'],
+  ultra: [53, 2.67, 'Ultra-lightweight, about 20 % of solid (Eqs. 2.84, 2.93)'], be: [26, 2.31, 'Beryllium mirrors (Eq. 2.90)'] };
+const massFit = (cls, D) => MASSFITS[cls][0] * D ** MASSFITS[cls][1];
+const pearson = (A, V) => A ** 1.5 / V;                                       // lightweight when > 7
+const fnSag = d => Math.sqrt(G0 / d) / (2 * Math.PI);
+function scaleSag({ yRef, DRef, hRef, rhoRef, nuRef, ERef, D, h, rho, nu, E }) {
+  return yRef * (D / DRef) ** 2 * ((D / h) / (DRef / hRef)) ** 2 * (rho / rhoRef) * ((1 - nu * nu) / (1 - nuRef * nuRef)) * (ERef / E);   // Eq. 5.4
+}
+function mirrorScaling({ D, cls, rho, yRef, DRef, hRef, rhoRef, nuRef, ERef, h, nu, E }) {
+  const m = massFit(cls, D), A = Math.PI * D * D / 4, V = m / rho, P = pearson(A, V);
+  const all = Object.keys(MASSFITS).map(k => [k, massFit(k, D)]);
+  const y = yRef > 0 ? scaleSag({ yRef, DRef, hRef, rhoRef, nuRef, ERef, D, h, rho, nu, E }) : null;
+  return { m, V, P, light: P > 7, tEq: V / A, all, y, fn: y ? fnSag(y) : null, fnRef: yRef > 0 ? fnSag(yRef) : null };
+}
+
+/* K12. Astigmatic OPD of a flat mirror bent by absorbed power, reflecting at incidence th (Vol. 2 Eq. 1.34, Design Example 1.7).
+   P incident power (W), eps absorptance, a CTE, k conductivity. */
+function obliqueFlat({ P, eps, th, a, k, lam }) {
+  const OPD = P / Math.PI * (a / k) * Math.sin(th) ** 2 * eps;
+  return { OPD, waves: OPD / lam, Pabs: P * eps, tdi: a / k };
+}
+
+/* K13. Largest diffraction-limited mirror for its self-weight (Vol. 2 Eq. 2.4, Design Example 2.1) and Danjon-Couder rigidity.
+   zeta aspect ratio D/h, dPV allowable surface p-v sag. */
+function dlMirror({ rho, E, nu, zeta, dPV }) {
+  const sw = rho * G0 / E;                                                     // weight density / modulus, 1/m
+  const Dmax = Math.sqrt(dPV / (0.02 * sw * (1 - nu * nu) * zeta * zeta));    // Eq. 2.4 solved for D
+  return { sw, Dmax, Drigid: Math.sqrt(5) / zeta, sag: D => 0.02 * sw * (1 - nu * nu) * zeta * zeta * D * D };
+}
+
+/* K15. Metal mirror self-weight sag against a reference material (Vol. 2 Design Example 6.1) and SPDT finish (Tables 6.14, 6.17).
+   Total integrated scatter TIS = (4 pi sigma cos I / lambda)^2 (Bennett and Porteus), not printed in the book. */
+function metalMirror({ D, t, E, nu, rho, Er, nur, rhor, aG, sigma, lam, I }) {
+  const a = selfWeight({ shape: 'circ', D, t, E, nu, rho, aG }), b = selfWeight({ shape: 'circ', D, t, E: Er, nu: nur, rho: rhor, aG });
+  const ratio = a.dy / b.dy, tEq = t * Math.sqrt(ratio);
+  return { dy: a.dy, dyRef: b.dy, ratio, tEq, m: a.mass, mRef: b.mass, mEq: a.mass * tEq / t, TIS: (4 * Math.PI * sigma * Math.cos(I || 0) / lam) ** 2 };
+}
+
 const OMC = { G0, D2R, sag, lensMass, lensPreload, retainer, elastomer, elastomerDecenter, contactStress, radialThermal,
   preloadK3, weibull, weibullStress, windowCalc, pressureFromAccel, pressureFromMach, plateShift, prism, bond, bondAccel, miles, merit,
   flange, clips, straddle, resilientPad, spacer, padStress, offsetBend, fracture, selfWeight, selfWeightThickness, porroField,
   footprint, strut, cls, leaf, CRMS, errorBudget, mirrorSag, supportsN, ringSupport, csPoly, CS3, CS6, PSI_CELL, lightweight, quiltFace,
   mirrorCG, thermalMirror, barrel, defocus, truss, spider,
   fatigue, nFromCTE, besselI, bondStress, thermStack, pitotRatio, domeStress, domeThickness, dome, shock, schwesingerCK, vukCK, hSupport, hindle,
-  handling, ballJoint, ballRadius, serrDefl, serrurier, airyN, airyEnd, periscope, fresnel, fresnelOblique, arCoat, wedge };
+  handling, ballJoint, ballRadius, serrDefl, serrurier, airyN, airyEnd, periscope, fresnel, fresnelOblique, arCoat, wedge,
+  diopter, birefringence, deltaPrism, MASSFITS, massFit, pearson, fnSag, scaleSag, mirrorScaling, obliqueFlat, dlMirror, metalMirror };
 if (typeof module !== 'undefined') module.exports = OMC;

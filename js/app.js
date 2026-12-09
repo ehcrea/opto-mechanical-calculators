@@ -27,6 +27,7 @@ const UNITS = {
   time: { SI: ['h', 3600] }, cond: { SI: ['W/(m·K)', 1], US: ['BTU/(h·ft·°F)', 1.730735] }, cp: { SI: ['J/(kg·K)', 1], US: ['BTU/(lb·°F)', 4186.8] },
   sec: { SI: ['s', 1] }, life: { SI: ['years', 3.15576e7] }, vel: { SI: ['m/s', 1], US: ['in/s', IN] },
   rcompl: { SI: ['µrad/(N·m)', 1e-6], US: ['µrad/(lbf·in)', 1e-6 / (LBF * IN)] },
+  nm: { SI: ['nm', 1e-9] }, nmcm: { SI: ['nm/cm', 1e-7] }, ks: { SI: ['×10⁻⁶ mm²/N', 1e-12] }, irr: { SI: ['W/m²', 1], US: ['W/in²', 1 / (IN * IN)] },
   none: { SI: ['', 1] }, pct: { SI: ['%', 0.01] }, waves: { SI: ['waves', 1] }
 };
 let SYS = 'SI';
@@ -121,7 +122,7 @@ function lensSVG(W, H, L, marks = {}) {
 /* line chart in display units: pts [[x, y]], optional horizontal limit [label, y] and marker [x, y, label] */
 function curve(W, H, pts, o) {
   const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]).concat(o.limit ? [o.limit[1]] : [], o.mark ? [o.mark[1]] : []).filter(y => isFinite(y) && (!o.logy || y > 0));
-  const ylo = o.logy ? Math.min(...ys) / 1.5 : 0, yhi = Math.max(...ys) * (o.logy ? 1.5 : 1.08) || 1;
+  const ylo = o.ylo != null ? Math.min(o.ylo, ...ys) : o.logy ? Math.min(...ys) / 1.5 : 0, yhi = o.ylo != null ? Math.max(...ys) + (Math.max(...ys) - ylo) * 0.08 : Math.max(...ys) * (o.logy ? 1.5 : 1.08) || 1;
   const F = frame(W, H, { x: [Math.min(...xs), Math.max(...xs)], y: [ylo, yhi], logx: o.logx, logy: o.logy, xl: o.xl, yl: o.yl });
   let s = F.s;
   if (o.limit) { const y = F.Y(o.limit[1]); s += `<line x1="${F.M.l}" x2="${W - F.M.r}" y1="${y}" y2="${y}" stroke="var(--ok)" stroke-width="2" stroke-dasharray="6 4"/><text x="${W - F.M.r - 6}" y="${y - 7}" text-anchor="end" fill="var(--ok)">${esc(o.limit[0])}</text>`; }
@@ -422,6 +423,98 @@ const SKETCH = {
     s += SK.dim(cx + bp / 2 + 18, by, cx + bp / 2 + 18, by - Lp, `L = ${fq(v.L, 'len', 3)}`) + SK.dim(cx - bp / 2, by - Lp / 2, cx + bp / 2, by - Lp / 2, `b = ${fq(v.b, 'len', 3)}`);
     return s + SK.txt(cx, by + 30, `leaf thickness t = ${fq(v.t, 'len', 3)} (into the page); load in the plane of the leaf`, 'middle');
   },
+  diopter(W, H, v, r) {
+    const cy = H / 2 + 6, x0 = Math.max(36, W * 0.1), L = Math.min(W - x0 - 160, 360), R = Math.min(48, H * 0.2), tw = 12, ix = x0 + L * 0.3, iw = L * 0.7 + 30, rx = ix + iw;
+    let s = SKDEFS + SK.axis(14, W - 14, cy);
+    s += `<rect x="${x0}" y="${cy - R - tw}" width="${L}" height="${tw}" ${MET}/><rect x="${x0}" y="${cy + R}" width="${L}" height="${tw}" ${MET}/>` + SK.txt(x0, cy - R - tw - 8, 'housing (fixed)');
+    s += `<rect x="${ix}" y="${cy - R + 3}" width="${iw}" height="9" fill="var(--text-2)"/><rect x="${ix}" y="${cy + R - 12}" width="${iw}" height="9" fill="var(--text-2)"/>`;
+    let d = ''; for (let x = ix + 4; x < x0 + L - 8; x += 9) d += `M${x},${cy - R}L${x + 4.5},${cy - R + 3}L${x + 9},${cy - R}`;
+    s += `<path d="${d}" fill="none" stroke="var(--text)" stroke-width="1.3"/>`;
+    const lens = (x, w, h) => `<path d="M${x},${cy - h}Q${x + w},${cy} ${x},${cy + h}Q${x - w},${cy} ${x},${cy - h}Z" ${GLS}/>`;
+    s += lens(ix + iw * 0.35, 12, R - 14) + lens(ix + iw * 0.72, 14, R - 14);
+    s += `<rect x="${rx - 8}" y="${cy - R - 24}" width="16" height="${2 * R + 48}" rx="3" ${MET}/>` + SK.txt(rx + 14, cy - R - 12, 'focus ring');
+    s += SK.arcArrow(rx, cy, R + 38, -2.0, -1.15, '') + SK.txt(rx + 14, cy - R - 30, `φ = ±${fq(v.phi, 'ang', 3)}`);
+    s += SK.dim(ix, cy + R + tw + 24, ix + Math.min(110, L * 0.35), cy + R + tw + 24, `travel ±${fq(r.half, 'len', 3)}`) + SK.txt(W - 16, cy - 8, 'eye', 'end');
+    return s + SK.txt(16, 22, `fE = ${fq(v.fE, 'len', 3)}, ±${nf(v.Dr, 3)} D, lead ${fq(r.lead, 'len', 3)} per turn, ${r.n} start${r.n > 1 ? 's' : ''}`);
+  },
+  biref(W, H, v, r) {
+    const cx = W / 2, cy = H / 2 + 4, w = Math.max(160, Math.min(W - 240, 280)), h = Math.min(H - 120, 120);
+    let s = SKDEFS + `<rect x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" ${GLS}/>`;
+    for (const f of [-0.32, 0, 0.32]) s += SK.force(cx + f * w, cy - h / 2 - 38, cx + f * w, cy - h / 2 - 3, '') + SK.force(cx + f * w, cy + h / 2 + 38, cx + f * w, cy + h / 2 + 3, '');
+    s += SK.line(16, cy, W - 16, cy, 'stroke="var(--accent)" stroke-width="2"');
+    s += `<path d="M${cx + w / 2 + 10},${cy}q8,-12 16,0t16,0t16,0" fill="none" stroke="var(--accent)" stroke-width="1.5"/><path d="M${cx + w / 2 + 16},${cy}q8,-12 16,0t16,0t16,0" fill="none" stroke="var(--text-2)" stroke-width="1.5" stroke-dasharray="3 2"/>`;
+    s += SK.dim(cx - w / 2, cy + 26, cx + w / 2, cy + 26, `t = ${fq(v.t, 'len', 3)}`) + SK.txt(cx + w * 0.32 + 10, cy - h / 2 - 22, `S = ${fq(v.S, 'stress', 3)}`);
+    return s + SK.txt(16, 22, `K_S = ${fq(v.Ks, 'ks', 3)}; polarized light from the left`) + SK.txt(16, H - 8, `∥ and ⊥ leave out of step by ${fq(r.OPD, 'nm', 3)}`);
+  },
+  delta(W, H, v, r) {
+    const th = r.th, n = v.n, b = Math.min((H - 104) * Math.tan(th), W * 0.26), Hh = b / Math.tan(th), cx = W / 2, by = H - 34;
+    const X = x => cx + x, Y = y => by - y, len = Math.hypot(b, Hh);
+    const F = [{ a: [-b, 0], c: [0, Hh], N: [-Hh / len, b / len] }, { a: [0, Hh], c: [b, 0], N: [Hh / len, b / len] }, { a: [b, 0], c: [-b, 0], N: [0, -1], base: true }];
+    const dot2 = (p, q) => p[0] * q[0] + p[1] * q[1];
+    const refr = (d, N, eta) => { const ci = -dot2(N, d), k = 1 - eta * eta * (1 - ci * ci); return k < 0 ? null : [eta * d[0] + (eta * ci - Math.sqrt(k)) * N[0], eta * d[1] + (eta * ci - Math.sqrt(k)) * N[1]]; };
+    const hit = (p, d, skip) => { let best = null; F.forEach((f, i) => { if (i === skip) return; const e = [f.c[0] - f.a[0], f.c[1] - f.a[1]], den = d[0] * e[1] - d[1] * e[0]; if (Math.abs(den) < 1e-12) return;
+      const w = [f.a[0] - p[0], f.a[1] - p[1]], t = (w[0] * e[1] - w[1] * e[0]) / den, u = (w[0] * d[1] - w[1] * d[0]) / den; if (t > 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 && (!best || t < best.t)) best = { t, i, p: [p[0] + t * d[0], p[1] + t * d[1]] }; }); return best; };
+    const trace = y0 => {
+      const p0 = [-b + y0 * b / Hh, y0], pts = [[-b - 60, y0], p0], ev = [];
+      let d = refr([1, 0], F[0].N, 1 / n), p = p0, i = 0, baseX = null;
+      for (let k = 0; k < 6 && d; k++) {
+        const h = hit(p, d, i); if (!h) break; pts.push(h.p); const f = F[h.i], Nout = f.N, ci = dot2(d, Nout), si = Math.sqrt(1 - ci * ci);
+        if (f.base || n * si >= 1) { d = [d[0] - 2 * ci * Nout[0], d[1] - 2 * ci * Nout[1]]; ev.push([h.p, f.base ? 'silvered' : 'TIR']); if (f.base) baseX = h.p[0]; }
+        else { d = refr(d, [-Nout[0], -Nout[1]], n); if (d) pts.push([h.p[0] + d[0] * 70, h.p[1] + d[1] * 70]); break; }
+        p = h.p; i = h.i;
+      }
+      return { pts, ev, baseX };
+    };
+    let lo = 0.3 * Hh, hi = 0.9 * Hh, tr = trace(0.6 * Hh);
+    if (trace(lo).baseX != null && trace(hi).baseX != null && Math.sign(trace(lo).baseX) !== Math.sign(trace(hi).baseX)) {
+      for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; Math.sign(trace(m).baseX) === Math.sign(trace(lo).baseX) ? lo = m : hi = m; }
+      tr = trace((lo + hi) / 2);
+    }
+    let s = SKDEFS + SK.poly([[X(-b), Y(0)], [X(0), Y(Hh)], [X(b), Y(0)]], GLS) + SK.line(X(-b), Y(0) + 3, X(b), Y(0) + 3, 'stroke="var(--text-2)" stroke-width="5"');
+    s += `<path d="M${tr.pts.map(q => X(q[0]).toFixed(1) + ',' + Y(q[1]).toFixed(1)).join('L')}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
+    s += tr.ev.map(([q, t]) => dot(X(q[0]), Y(q[1]), 3.5) + (t === 'TIR' ? SK.txt(X(q[0]) + (q[0] < 0 ? -8 : 8), Y(q[1]) - 6, 'TIR', q[0] < 0 ? 'end' : 'start') : '')).join('');
+    s += SK.txt(X(0), Y(0) + 22, 'silvered base', 'middle') + SK.txt(X(0), Y(Hh) - 10, `2θ = ${fq(r.apex, 'ang', 4)}`, 'middle');
+    return s + SK.txt(16, 22, `n = ${nf(n, 5)}, A = ${fq(v.A, 'len', 3)}, axis exits in line`) + SK.txt(16, 42, r.tir ? 'edge of the field: TIR holds' : 'edge of the field: TIR fails', 'start', r.tir ? 'var(--ok)' : 'var(--err)');
+  },
+  metal(W, H, v, r) {
+    const cx = W / 2, y = H / 2 - 20, w = Math.min(Math.max(W - 220, W * 0.5), 420), t = Math.max(14, Math.min(60, w * v.t / v.D)), sag = 20;
+    let s = SKDEFS + `<rect x="${cx - w / 2}" y="${y}" width="${w}" height="${t}" ${MET}/>` + `<path d="M${cx - w / 2},${y + t}Q${cx},${y + t + 2 * sag} ${cx + w / 2},${y + t}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="6 4"/>`;
+    s += [cx - w / 2 + 4, cx + w / 2 - 4].map(x => SK.poly([[x, y + t + 2], [x - 10, y + t + 20], [x + 10, y + t + 20]], MET)).join('') + SK.gravity(cx + w / 2 + 30, y + 4);
+    s += SK.poly([[cx + w * 0.18, y - 2], [cx + w * 0.18 - 9, y - 18], [cx + w * 0.18 + 9, y - 18]], 'fill="var(--surface-2)" stroke="var(--text)" stroke-width="1.5"') + `<rect x="${cx + w * 0.18 - 6}" y="${y - 40}" width="12" height="22" ${MET}/>` + SK.txt(cx + w * 0.18, y - 48, 'diamond tool', 'middle');
+    s += SK.dim(cx - w / 2, y + t + 36, cx + w / 2, y + t + 36, `D = ${fq(v.D, 'len', 3)}`) + SK.dim(cx - w / 2 - 16, y, cx - w / 2 - 16, y + t, `t ${fq(v.t, 'len', 3)}`, 0, 'end');
+    return s + SK.txt(16, 22, 'rim supported, axis vertical') + SK.txt(16, H - 8, `sag ${fq(r.dy, 'slen', 3)} (dashed), ${nf(r.ratio * 100, 3)} % of glass`);
+  },
+  oblique(W, H, v, r) {
+    const cx = W * 0.56, cy = H * 0.62, hw = Math.min(110, W * 0.2), thd = v.th / D2R, L = Math.min(cy - 34, W * 0.4);
+    let s = SKDEFS + `<g transform="rotate(${(thd - 90).toFixed(2)} ${cx} ${cy})"><rect x="${cx - hw}" y="${cy}" width="${2 * hw}" height="22" ${GLS}/><path d="M${cx - hw},${cy}Q${cx},${cy - 16} ${cx + hw},${cy}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="6 4"/></g>`;
+    const ex = cx - L * Math.cos(2 * v.th), ey = cy - L * Math.sin(2 * v.th);
+    s += SK.force(16, cy, cx - 3, cy, '') + SK.force(cx, cy, ex, ey, '') + SK.line(cx, cy, cx - 60 * Math.cos(v.th), cy - 60 * Math.sin(v.th), 'stroke="var(--text-3)" stroke-dasharray="4 3"');
+    s += SK.txt(cx - 70, cy + 18, `θ = ${fq(v.th, 'ang', 3)}`, 'end') + SK.txt(20, cy - 10, `${fq(v.Ir, 'irr', 3)} on Ø${fq(v.Db, 'len', 3)}`);
+    s += SK.txt(16, H - 8, `absorbs ${nf(r.Pabs, 3)} W (R = ${nf(v.Rf * 100, 3)} %); the face bows (dashed)`) + SK.txt(16, 22, 'heated fold mirror');
+    return s;
+  },
+  mscale(W, H, v, r) {
+    const by = H - 50, x0 = Math.max(70, W * 0.16), ref = v.yRef > 0, Dmax = Math.max(v.D, ref ? v.DRef : 0), k = Math.min(W - x0 - 30, 520) / Dmax;
+    const w = v.D * k, t = Math.max(8, Math.min(by - 70, v.h * k)), y = by - t, at = v.cls === 'be' ? MET : GLS;
+    let s = SKDEFS + SK.line(20, by, W - 20, by, 'stroke="var(--text-3)"');
+    s += v.cls === 'contour' ? SK.poly([[x0, y], [x0 + w, y], [x0 + w * 0.92, y + t * 0.35], [x0 + w * 0.6, by], [x0 + w * 0.4, by], [x0 + w * 0.08, y + t * 0.35]], at) : `<rect x="${x0}" y="${y}" width="${w}" height="${t}" ${at}/>`;
+    if (['conv', 'lw', 'struct', 'ultra'].includes(v.cls) && t > 14) {
+      const nC = Math.max(3, Math.round(w / 22)), back = v.cls === 'ultra' || v.cls === 'conv';
+      s += `<rect x="${x0 + 2}" y="${y + 5}" width="${w - 4}" height="${t - (back ? 5 : 10)}" fill="var(--surface)"/>`;
+      for (let i = 1; i < nC; i++) s += SK.line(x0 + i * w / nC, y + 5, x0 + i * w / nC, back ? by : by - 5, 'stroke="var(--text)" stroke-width="1.2"');
+    }
+    if (ref) { const wr = v.DRef * k, tr = Math.max(6, Math.min(by - 70, v.hRef * k)); s += `<rect x="${x0}" y="${by - tr}" width="${wr}" height="${tr}" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-dasharray="6 4"/>`; }
+    s += SK.dim(x0, by + 20, x0 + w, by + 20, `D = ${fq(v.D, 'len', 3)}`) + SK.dim(x0 - 12, y, x0 - 12, by, `h ${fq(v.h, 'len', 3)}`, 0, 'end');
+    s += SK.txt(16, 22, `${fq(r.mUse, 'mass', 3)}${r.y ? `, sag ${fq(r.y, 'slen', 3)}, fn ${fq(r.fn, 'hz', 3)}` : ''}`);
+    return s + (ref ? SK.txt(16, 42, `reference (dashed): ${fq(v.DRef, 'len', 3)}, sag ${fq(v.yRef, 'slen', 3)}, fn ${fq(r.fnRef, 'hz', 3)}`, 'start', 'var(--accent)') : '');
+  },
+  dlsize(W, H, v, r) {
+    const cx = W / 2, y = H / 2 - 16, w = Math.min(Math.max(W - 220, W * 0.5), 420), t = Math.max(8, Math.min(70, w / v.zeta)), sag = 18;
+    let s = SKDEFS + `<rect x="${cx - w / 2}" y="${y}" width="${w}" height="${t}" ${GLS}/>` + `<path d="M${cx - w / 2},${y}Q${cx},${y + 2 * sag} ${cx + w / 2},${y}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="6 4"/>`;
+    s += [cx - w / 2 + 4, cx + w / 2 - 4].map(x => SK.poly([[x, y + t + 2], [x - 10, y + t + 20], [x + 10, y + t + 20]], MET)).join('') + SK.gravity(cx + w / 2 + 30, y);
+    s += SK.dim(cx - w / 2, y + t + 42, cx + w / 2, y + t + 42, `D_max = ${fq(r.Dmax, 'len', 3)}`) + SK.dim(cx - w / 2 - 16, y, cx - w / 2 - 16, y + t, `h = D/${nf(v.zeta, 3)}`, 0, 'end');
+    return s + SK.txt(16, 22, `at D_max the face sags λ/${nf(2 / v.wf, 3)} p-v (dashed)`) + SK.txt(16, 42, `${fq(r.dPV, 'slen', 3)} at λ = ${fq(v.lam, 'slen', 3)}`);
+  },
   barrel(W, H, v, r) {
     const x0 = 50, cy = H / 2 - 10, L = W - 150, Rp = Math.min(60, H * 0.22), tp = Math.max(4, Math.min(16, Rp * v.t / v.R * 4));
     let s = SKDEFS + `<rect x="${x0 - 24}" y="${cy - Rp - 50}" width="24" height="${2 * Rp + 100}" ${MET}/>`;
@@ -455,6 +548,11 @@ const REAL = {
   'lens-weight': [
     { label: 'Thorlabs LA1951', desc: 'N-BK7 plano-convex, Ø25.4 mm, f = 25.4 mm: R = 13.1 mm, centre thickness 11.7 mm, edge 1.8 mm (the calculator should give the same edge).',
       vals: { D: 25.4e-3, tc: 11.7e-3, R1: 13.1e-3, R2: 0, rho: 2510 }, src: [['Thorlabs catalogue, N-BK7 plano-convex lenses', 'https://www.thorlabs.com/catalogpages/700.pdf']] }],
+  mscale: [
+    { label: 'ESO VLT 8.2 m', desc: '8.2 m Zerodur meniscus, 175 mm thick, 22 t (ESO). A thin meniscus passes Pearson\'s test easily (ratio about 44) and lands between the lightweight fits; the solid 6:1 fit would give about 115 t.',
+      vals: { cls: 'ultra', D: 8.2, mKnown: 22000, rho: 2530, E: 90.6e9, nu: 0.24, yRef: 0 }, src: [SRC_ESO_M1] },
+    { label: 'Gemini North 8.1 m', desc: '8.1 m ULE meniscus, 200 mm thick, 22.22 t (Gemini). Pearson ratio about 37; again between the lightweight fits.',
+      vals: { cls: 'ultra', D: 8.1, mKnown: 22220, rho: 2205, E: 67.6e9, nu: 0.17, yRef: 0 }, src: [SRC_GEM, ['Gemini: primary mirror facts', 'https://webarchive.gemini.edu/media/factsheets/primaryfacts.html']] }],
   vibration: [
     { label: 'NASA GEVS workmanship test', desc: 'GEVS component workmanship random vibration: 0.04 g²/Hz from 80 to 500 Hz (6.8 grms overall). Shown for a 2 kg optic on a mount tuned to 200 Hz, inside the flat part of the spectrum, with ζ = 0.05 assumed.',
       vals: { m: 2, k: 2 * (2 * Math.PI * 200) ** 2, zeta: 0.05, psd: 0.04 }, src: [['NASA GSFC-STD-7000A (GEVS)', 'https://explorers.larc.nasa.gov/2019APSMEX/MO/pdf_files/gsfc-std-7000a_final_3-28-18.pdf']] }],
@@ -645,6 +743,26 @@ const CALCS = [
   },
   method: ['Sag S = R − √(R² − y²), signed with R (Eq. 5.2)', 'L = t + S_K − S_J (Eqs. 5.1, 5.3)'],
   notes: ['Contact heights are where the spacer ends touch each surface; they need not be equal.', 'For a sharp-corner contact, also check the contact stress at each end.'] },
+
+{ id: 'diopter', group: 'Lens mounting', title: 'Eyepiece dioptre adjustment', ref: 'Vol. 1 Sec. 5.5.6, Eqs. 5.5–5.6, Design Example 5.2',
+  intro: 'Axial eyepiece travel for a ± dioptre range, and the thread lead that gives it within a chosen turn of the focus ring.',
+  inputs: [{ h: 'Eyepiece' }, { id: 'fE', label: 'Eyepiece focal length fE', q: 'len', def: 39.843 * mm }, { id: 'Dr', label: 'Dioptre range each side (±)', q: 'none', def: 4, note: 'at least ±4 D in military instruments' },
+    { h: 'Focus ring' }, { id: 'phi', label: 'Ring rotation each side of zero φ', q: 'ang', def: 120 * D2R, note: 'keep the whole sweep under about 270°' }, { id: 'starts', label: 'Thread starts', q: 'none', def: 1, note: 'Fig. 5.40 uses 6' }],
+  example: { label: 'Design Example 5.2', vals: { fE: 1.569 * IN, Dr: 4, phi: 120 * D2R, starts: 1 }, book: [['travel per dioptre', 0.0625 * IN, 'len'], ['lead, from half the travel (see notes)', 0.375 * IN, 'len']] },
+  compute: v => v.fE > 0 && v.phi > 0 ? OMC.diopter(v) : { error: 'Focal length and ring rotation must be positive.' },
+  hero: r => ['Thread lead (axial travel per turn)', r.lead, 'len'],
+  results: (r, v) => [['Travel per dioptre fE² (Eq. 5.5)', r.perD, 'len'], [`Travel each side for ±${nf(v.Dr, 3)} D`, r.half, 'len'], ['Total travel', r.travel, 'len'], ['Lead (Eq. 5.6)', r.lead, 'len'],
+    ['As a single-start thread', 1 / r.lead, 'pitch'], [`Groove spacing with ${r.n} start${r.n > 1 ? 's' : ''}`, r.pitch, 'len'], ['Whole sweep of the ring', 2 * v.phi, 'ang', '', 2 * v.phi > 270.5 * D2R ? 'bad' : 'good']],
+  flags: (r, v) => [...(2 * v.phi > 270.5 * D2R ? [['The ring turns more than 270° end to end, so the dioptre scale can be misread. Use a coarser lead.', false]] : []),
+    r.n === 1 && r.lead > 2 * mm ? ['A single thread this coarse is awkward to cut and to turn smoothly: use a multiple-start thread (Fig. 5.40) or a helical cam.', false]
+      : [r.n > 1 ? 'With every start engaged, small thread errors average out and the focus feels smooth.' : 'The lead is practical as a single thread.', true]],
+  draw(W, H, v, r) {
+    const pts = range(30, 180, 60).map(a => [a, toDisp(r.travel * 180 / a, 'len')]);
+    return curve(W, H, pts, { xl: 'ring rotation each side φ (°)', yl: `lead (${U('len')[0]})`, mark: [v.phi / D2R, toDisp(r.lead, 'len'), 'this design'] });
+  },
+  method: ['Travel per dioptre Δ = fE²/1000 with fE in mm (Eq. 5.5b); in SI, Δ = fE² per dioptre', 'Total travel = 2·D·Δ for a ±D range', 'Lead = total travel · 360°/(2φ) (Eq. 5.6)', 'Groove spacing = lead / number of starts'],
+  notes: ['Design Example 5.2 prints 0.0625 in. per dioptre from Eq. 5.5a, then works with half of that (0.031 in., 0.795 mm) to get ±0.124 in. and a 0.375 in. lead. The equations give ±0.250 in. and a 0.750 in. lead; the tests check each step on the book\'s own numbers.',
+    'Figure 5.40 shows the six-start version of the book\'s design: 0.375 in. per turn, grooves 0.0625 in. apart.'] },
 
 { id: 'contact', group: 'Interface stress', title: 'Contact stress at a lens seat', ref: 'Vol. 1 Sec. 11.4.6, Eqs. 11.32–11.53',
   intro: 'Peak and average stress where a preloaded lens touches a sharp-corner, tangent (conical) or toroidal seat.',
@@ -895,6 +1013,27 @@ const CALCS = [
   method: ['Se = Ee/(2(1 + νe)) (Eq. 4.32)', 'β = √[(Se/te)·((1 − ν1²)/(E1·t1) + (1 − ν2²)/(E2·t2))] (Eq. 11.90); x = β·R (Eq. 11.91)', 'Ci = −[2/(1 + νi)]·[(1 − νi)·I1(x)/x − I0(x)] (Eqs. 11.92–11.93)', 'Ss = 2(α1 − α2)·ΔT·Se·I1(x)/(te·β·(C1 + C2)) (Eq. 11.89), modified Bessel functions from their exact series'],
   notes: ['Design Example 11.13 gives 58.5 MPa (8479 psi); this calculator gives 56.0 MPa because Table 11.16 prints two wrong I0 coefficients (d0, f0) and the example adds C1 as 33.672 instead of 33.769.', 'Design Example 11.14(a): the book\'s β (1.018/in; the equation gives 1.065) and C2 (1.310; 1.350) are slips that nearly cancel (book 10.4 MPa, here 10.0 MPa). In part (b) the I1 series lacks its factor x, so the book\'s 3.78 MPa should be about 1.5 MPa.', 'The method agrees with FEA to about 20 % (Sec. 11.8). Small bond pads cut the stress sharply, as the figure shows.'] },
 
+{ id: 'biref', group: 'Interface stress', title: 'Stress birefringence', ref: 'Vol. 1 Sec. 3.2, Eq. 3.8, Table 3.2, Sec. 11.4.3',
+  intro: 'Optical path difference between the two polarizations when light crosses stressed glass, and the stress a birefringence tolerance allows.',
+  inputs: [{ mat: 'gl', label: 'Glass (Table 3.2)', cats: ['Optical glass (Schott)'], map: { Ks: 'Ks' }, fc: { Ks: 1e-12 } },
+    { id: 'Ks', label: 'Stress optic coefficient K_S', q: 'ks', def: 2.77e-12 },
+    { h: 'Stress and path' }, { id: 'S', label: 'Stress in the light path', q: 'stress', def: 1 * MPa, note: 'tension or compression' }, { id: 't', label: 'Path length in the glass', q: 'len', def: 10 * mm },
+    { h: 'Tolerance (Kimmel and Parks)' }, { id: 'tol', label: 'Application', type: 'select', def: 1e-6, opts: [[2e-7, 'Polarimeter, interferometer: 2 nm/cm'], [5e-7, 'Lithography, astronomical: 5 nm/cm'],
+      [1e-6, 'Camera, telescope, microscope objective: 10 nm/cm'], [2e-6, 'Eyepiece, viewfinder: 20 nm/cm']] },
+    { id: 'lam', label: 'Wavelength', q: 'slen', def: 0.5893e-6 }],
+  example: { label: 'N-BK7, 1 MPa over 10 mm', src: 'By hand with Eq. 3.8', vals: { Ks: 2.77e-12, S: 1 * MPa, t: 10 * mm, tol: 1e-6 }, book: [['OPD', 27.7e-9, 'nm'], ['stress for 10 nm/cm', 0.361 * MPa, 'stress']] },
+  compute: v => v.Ks > 0 ? OMC.birefringence({ ...v, tol: +v.tol }) : { error: 'K_S must be positive. SF57-type glasses have K_S near zero: stress gives them almost no birefringence.' },
+  hero: r => ['Optical path difference', r.OPD, 'nm'],
+  results: (r, v) => [['Birefringence per path length', r.perLen, 'nmcm', '', r.ok ? 'good' : 'bad'], ['Tolerance for the application', +v.tol, 'nmcm'], ['OPD in waves', r.waves, 'waves'],
+    ['Highest stress for the tolerance', r.Sallow, 'stress'], ['OPD the tolerance allows over this path', r.OPDallow, 'nm']],
+  flags: r => [r.ok ? ['Within the birefringence tolerance.', true] : ['Over the tolerance: lower the stress (softer seat, less preload) or choose a glass with a smaller K_S.', false]],
+  draw(W, H, v, r) {
+    const sMax = Math.max(2 * v.S, 1.3 * r.Sallow), pts = range(0, sMax, 40).map(s => [toDisp(s, 'stress'), v.Ks * s / 1e-7]);
+    return curve(W, H, pts, { xl: `stress (${U('stress')[0]})`, yl: 'birefringence (nm/cm)', limit: ['tolerance', +v.tol / 1e-7], mark: [toDisp(v.S, 'stress'), r.perLen / 1e-7, 'this stress'] });
+  },
+  method: ['OPD = (n∥ − n⊥)·t = K_S·S·t (Eq. 3.8)', 'K_S in 10⁻⁶ mm²/N (Table 3.2); 1 nm/cm = 10⁻⁷', 'Highest stress = tolerance / K_S'],
+  notes: ['K_S is quoted at 589.3 nm and about 21 °C. The catalogue runs from 0.02 (SF57 types) to 4.21 (N-KZFS11).', 'Mounting stress is highest near the seats, usually outside the clear aperture (Sec. 11.4.3), so the peak contact stress overstates the birefringence across the beam.'] },
+
 { id: 'window', group: 'Windows and prisms', title: 'Window under pressure', ref: 'Vol. 1 Sec. 6.5, Eqs. 6.2, 6.7, 6.9–6.11',
   intro: 'Survival thickness of a circular plane-parallel window, and the stress, bowing and wavefront error at the thickness you choose.',
   inputs: [{ mat: 'mat', label: 'Window material', cats: ['IR & crystal optics', 'Optical glass (Schott)', 'Mirror substrate'], map: { E: 'E', nu: 'nu', n: 'nd', SF: 'S', rho: 'rho' } },
@@ -1006,6 +1145,29 @@ const CALCS = [
   },
   method: ['I_c = asin(1/n) (Eq. 7.1); inside the glass the ray may be tilted by I′ = 45° − I_c', 'In air: I = asin(n·sin I′) (Eq. 7.11)', 'Image height H′ = EFL·tan I − EP/2; half field = atan(H′/EFL) (Eq. 7.12)'],
   notes: ['The marginal ray of the converging cone uses up EP/2 of the allowance, so faster objectives pass less field.'] },
+
+{ id: 'delta', group: 'Windows and prisms', title: 'Delta prism', ref: 'Vol. 1 Sec. 7.5.5, Eqs. 7.111–7.122, Design Examples 7.24–7.26',
+  intro: 'Apex angle that makes a delta image rotator straight-through, the TIR check at the edge of the field, and the prism size and mass.',
+  inputs: [{ mat: 'gl', label: 'Glass', cats: ['Optical glass (Schott)'], map: { n: 'nd', rho: 'rho' } },
+    { id: 'n', label: 'Refractive index', q: 'none', def: 1.8503, note: 'typically above 1.70' }, { id: 'rho', label: 'Density', q: 'dens', def: 4440 },
+    { h: 'Prism' }, { id: 'A', label: 'Aperture A', q: 'len', def: 34 * mm },
+    { h: 'Telescope (TIR check)' }, { id: 'EFL', label: 'Objective focal length', q: 'len', def: 175 * mm }, { id: 'EP', label: 'Entrance pupil diameter', q: 'len', def: 35 * mm },
+    { id: 'hfov', label: 'Half field in object space', q: 'ang', def: 3.5 * D2R }],
+  example: { label: 'Design Examples 7.24–7.26', vals: { n: 1.8503, rho: 4440, A: 34 * mm, EFL: 175 * mm, EP: 35 * mm, hfov: 3.5 * D2R }, book: [['θ', 25.916 * D2R, 'ang'], ['I2', 33.74 * D2R, 'ang'], ['mass', 0.262, 'mass']] },
+  compute: v => OMC.deltaPrism(v),
+  hero: r => ['Apex half-angle θ', r.th, 'ang'],
+  results: r => [['Apex angle 2θ', r.apex, 'ang'], ['Base angle ω = 90° − θ', r.omega, 'ang'], ["Internal angle I1′ = 4θ − 90°", r.I1p0, 'ang'],
+    ['Lower rim ray angle U′ (Eq. 7.113)', r.U, 'ang'], ['I2 for that ray at the TIR face', r.I2, 'ang', '', r.tir ? 'good' : 'bad'], ['Critical angle', r.Ic, 'ang'], ['TIR margin', r.margin, 'ang'],
+    ...r.dims.map(d => [`${d[0]}, ${d[2]}`, d[1], 'len']), ['Unfolded path tA (Eq. 7.121)', r.tA, 'len'], ['Volume (Eq. 7.122)', r.V, 'vol'], ['Mass', r.m, 'mass']],
+  flags: r => [r.tir ? ['Every field ray reflects by TIR at the entrance and exit faces.', true] : ['The edge-of-field ray is below the critical angle and leaks out: use a higher index, a smaller field or a smaller pupil.', false],
+    ...(Math.abs(r.th / D2R - 25.916) > 0.3 ? [['The sizes use the Design Example 7.26 proportions, worked out for θ = 25.916°; treat them as estimates here.', false]] : [])],
+  draw(W, H, v, r) {
+    const pts = range(1.6, 2.0, 40).map(n => [n, OMC.deltaPrism({ ...v, n }).th / D2R]);
+    return curve(W, H, pts, { ylo: 25.4, xl: 'refractive index n', yl: 'apex half-angle θ (°)', mark: [v.n, r.th / D2R, 'this glass'] });
+  },
+  method: ['sin I1′ = sin θ / n (Eq. 7.111) and I1′ = 4θ − 90° (Eq. 7.112), solved together by bisection (the book iterates by hand to 5 arcsec)', 'U′ = atan[(H′ + EP/2)/EFL], H′ = EFL·tan(half field) (Eq. 7.113)',
+    'I1 = θ + U′, I2 = 2θ − I1′ (Eqs. 7.114–7.115); TIR when I2 ≥ asin(1/n) (Eq. 7.11)', 'a = 0.1A, B = 1.483A, C = 2.414A, t1 = 0.667A, t2 = 0.824A, tA = 2.982A, V = 1.503A³ (Design Example 7.26)'],
+  notes: ['The proportions are those of Design Example 7.26 (θ = 25.916°). θ moves by only about half a degree across the usable glasses (Fig. 7.39), so they hold as estimates.', 'Collimated light only: the tilted entrance and exit faces add aberrations in a converging beam. The base is silvered or aluminized.'] },
 
 { id: 'plate', group: 'Windows and prisms', title: 'Plate image shift', ref: 'Vol. 1 Sec. 7.2.2, Eqs. 7.3–7.4',
   intro: 'Axial focus shift from a plane-parallel plate in a converging beam, and the sideways shift of a ray when the plate is tilted.',
@@ -1128,6 +1290,38 @@ const CALCS = [
     'Three points at 68 % of the radius: Δy = 0.343·w·r⁴·(1 − ν²) / (E·t²) (Eq. 9.22)', 'Every case scales as 1/t², so t_req = t·√(Δy/allowable) (Eq. 11.3)'],
   notes: ['Design Examples 9.5–9.7 are also reproduced by the tests, with two book slips: Eq. 9.20 prints 5m + 2 where Roark has 5m + 1, and Design Example 9.6 uses t = 3.333 in. in its arithmetic.', 'Thin-plate theory: for aspect ratios below about 6 shear adds sag that these equations miss.'] },
 
+{ id: 'metal', group: 'Mirrors', title: 'Metal mirror sag and diamond turning', ref: 'Vol. 2 Secs. 6.8–6.9, Design Example 6.1, Tables 6.14, 6.17',
+  intro: 'Self-weight sag of a rim-supported metal mirror against a glass one of the same size, the thinner metal mirror that matches it, and what diamond turning holds.',
+  inputs: [{ mat: 'mm', label: 'Mirror metal', cats: METAL, map: { E: 'E', nu: 'nu', rho: 'rho' } },
+    { h: 'Mirror' }, { id: 'D', label: 'Diameter', q: 'len', def: 508 * mm }, { id: 't', label: 'Thickness', q: 'len', def: 84.67 * mm }, { id: 'aG', label: 'Acceleration', q: 'g', def: 1 },
+    { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 303 * GPa }, { id: 'nu', label: 'Poisson ratio', q: 'none', def: 0.08 }, { id: 'rho', label: 'Density', q: 'dens', def: 1850 },
+    { h: 'Glass mirror to compare' }, { mat: 'rf', label: 'Glass', cats: GLASS, map: { Er: 'E', nur: 'nu', rhor: 'rho' } },
+    { id: 'Er', label: 'Young\'s modulus', q: 'mod', def: 73 * GPa }, { id: 'nur', label: 'Poisson ratio', q: 'none', def: 0.17 }, { id: 'rhor', label: 'Density', q: 'dens', def: 2205 },
+    { h: 'Diamond-turned surface' }, { id: 'fin', label: 'Surface (Table 6.14)', type: 'select', def: 'al', opts: [['al', 'Aluminium 6061: 60–100 Å rms'], ['ap', 'Alumiplate: 20–40 Å rms'], ['eln', 'Electroless nickel: 20–40 Å rms']] },
+    { id: 'lam', label: 'Wavelength', q: 'slen', def: 0.6328e-6 }],
+  example: { label: 'Design Example 6.1', vals: { D: 20 * IN, t: 20 * IN / 6, E: 42e6 * PSI, nu: 0.08, rho: 0.067 * 27679.9, aG: 1 }, book: [['weight', 70.16 * LB, 'mass'], ['sag', 1.26e-6 * IN, 'slen']] },
+  compute: v => {
+    const F = { al: [60e-10, 100e-10], ap: [20e-10, 40e-10], eln: [20e-10, 40e-10] }[v.fin] || [60e-10, 100e-10];
+    const a = OMC.metalMirror({ ...v, sigma: F[0], I: 0 });
+    return { ...a, TISlo: a.TIS, TIShi: OMC.metalMirror({ ...v, sigma: F[1], I: 0 }).TIS, sig: F };
+  },
+  hero: r => ['Self-weight sag', r.dy, 'slen'],
+  results: (r, v) => [['Sag in waves', r.dy / v.lam, 'waves'], ['Glass mirror of the same size', r.dyRef, 'slen'], ['Metal sag / glass sag', r.ratio, 'pct'], ['Mass', r.m, 'mass'], ['Glass mirror mass', r.mRef, 'mass'],
+    ['Metal thickness that sags like the glass', r.tEq, 'len'], ['Mass at that thickness', r.mEq, 'mass'],
+    [`Scatter TIS at ${nf(r.sig[0] * 1e10, 3)} Å rms`, r.TISlo, 'pct'], [`Scatter TIS at ${nf(r.sig[1] * 1e10, 3)} Å rms`, r.TIShi, 'pct', '', r.TIShi > 0.01 ? 'bad' : 'good'],
+    ['Diamond turning (Table 6.17): flatness ±', 2.5e-6, 'slen'], ['Parallelism ±', 5e-6, 'slen'], ['Perpendicularity ±', 2.5e-6, 'slen'], ['Optical surface runout to datums ±', 12.5e-6, 'slen'],
+    ['Minimum radial assembly clearance', 10e-6, 'slen'], ['Diameter ±', 20e-6, 'slen'], ['Location by pinning ±', 10e-6, 'slen']],
+  flags: (r, v) => [r.ratio < 1 ? ['The metal mirror sags less than glass of the same size, so it can be made thinner: see the matched thickness.', true] : ['The metal mirror sags more than glass of the same size: thicken it or lightweight it to win back stiffness per mass.', false],
+    ...(r.TIShi > 0.01 ? [['More than 1 % of the light scatters at the rough end of this finish: plate the mirror (Alumiplate or electroless nickel) and diamond turn the plating, or use it at longer wavelengths.', false]] : [])],
+  draw(W, H, v, r) {
+    const names = ['Beryllium I-70H', 'AlBeMet 162', 'Aluminum 6061-T6', 'Copper C10100 (OFHC)', 'Titanium 6Al-4V', 'Invar 36'];
+    const items = names.map(n => MATERIALS.find(m => m.name === n)).filter(Boolean).map(m => [m.name, OMC.selfWeight({ shape: 'circ', D: v.D, t: v.t, E: m.E * 1e9, nu: m.nu, rho: m.rho * 1000, aG: v.aG }).dy, false]);
+    return hbars(W, H, [['This mirror', r.dy, true], ['Glass to compare', r.dyRef, false], ...items], 'slen');
+  },
+  method: ['Disc on its rim: Δy = 3·ρg·r⁴·(5 + ν)(1 − ν)/(16·E·t²) (the equation of Design Example 6.1)', 'Equal sag: t_metal = t·√(Δy_metal/Δy_glass), since the sag goes as 1/t²',
+    'TIS = (4πσ/λ)² at normal incidence (scalar scatter theory; not printed in the book)', 'Tolerances: Table 6.17, typical of single-point diamond turning'],
+  notes: ['Design Example 6.1 calls its 1.26 µin. sag about 0.06 wave at 633 nm; 1.26 µin. is 0.050 wave.', 'Surface finish depends on alloy purity, grain size, inclusions and tool wear (Sec. 6.8); "no remelt" aluminium and fine-grained forgings turn best.', 'Thin-plate theory: below about 6:1, shear adds sag that this misses.'] },
+
 { id: 'footprint', group: 'Mirrors', title: 'Beam footprint on a mirror', ref: 'Vol. 1 Eqs. 9.6–9.11, Design Example 9.2',
   intro: 'Size and offset of the elliptical beam print on a tilted flat mirror, for a diverging or collimated beam.',
   inputs: [{ id: 'D', label: 'Beam diameter at the reference plane', q: 'len', def: 2 * IN }, { id: 'L', label: 'Distance to the mirror', q: 'len', def: 2 * IN },
@@ -1166,6 +1360,25 @@ const CALCS = [
   },
   method: ['σ = atan(Δx/Δy) (Eq. 9.1)', 'θ1 = (σ + 90°)/2 (Eq. 9.2); θ2 = (δ − σ − 90°)/2 (Eq. 9.3)', 'δ1 = 180° − 2θ1 (Eq. 9.4); δ2 = δ + σ − 90° (Eq. 9.5)'],
   notes: ['Design Example 9.1 prints δ2 = 64.764°; Eq. 9.5 gives −64.764°, which with δ1 = 94.764° sums to the required 30°.', 'Angles follow the book\'s sign convention; the figure draws the beam in the plane of the two mirrors.'] },
+
+{ id: 'oblique', group: 'Mirrors', title: 'Heated fold mirror', ref: 'Vol. 2 Sec. 1.9.2, Eq. 1.34, Table 1.6, Design Example 1.7',
+  intro: 'Astigmatic optical path difference from a flat mirror bent by the power it absorbs, when the beam reflects off it at an angle.',
+  inputs: [{ mat: 'gl', label: 'Mirror material', cats: GLASS.concat(METAL), map: { a: 'a', k: 'k' } },
+    { id: 'a', label: 'CTE α', q: 'cte', def: 3.3 * ppm }, { id: 'k', label: 'Thermal conductivity k', q: 'cond', def: 1.13 },
+    { h: 'Load' }, { id: 'Ir', label: 'Irradiance', q: 'irr', def: 1050, note: 'sunlight about 1050 W/m²' }, { id: 'Db', label: 'Beam diameter on the mirror', q: 'len', def: 200 * mm },
+    { id: 'Rf', label: 'Coating reflectance', q: 'pct', def: 0.95 },
+    { h: 'Geometry' }, { id: 'th', label: 'Angle of incidence θ', q: 'ang', def: 45 * D2R }, { id: 'lam', label: 'Wavelength', q: 'slen', def: 0.54e-6 }],
+  example: { label: 'Design Example 1.7', vals: { a: 3.3 * ppm, k: 1.13, Ir: 1050, Db: 200 * mm, Rf: 0.95, th: 45 * D2R, lam: 0.54e-6 }, book: [['OPD', 0.767e-6, 'slen'], ['in waves', 1.4, 'waves']] },
+  compute: v => { const P = v.Ir * Math.PI * v.Db ** 2 / 4; return { ...OMC.obliqueFlat({ P, eps: 1 - v.Rf, th: v.th, a: v.a, k: v.k, lam: v.lam }), P }; },
+  hero: r => ['Optical path difference', r.OPD, 'slen'],
+  results: r => [['OPD in waves', r.waves, 'waves', '', r.waves > 0.25 ? 'bad' : 'good'], ['Incident power', r.P, 'none', 'W'], ['Absorbed power', r.Pabs, 'none', 'W'], ['Thermal distortion index α/k', r.tdi * 1e9, 'none', '×10⁻⁹ m/W']],
+  flags: r => [r.waves > 0.25 ? ['More than a quarter wave: choose a material with a lower α/k (Table 1.6), a more reflective coating, or a smaller angle of incidence.', false] : ['Within a quarter wave.', true]],
+  draw(W, H, v, r) {
+    const pts = range(0, 85, 85).map(a => [a, OMC.obliqueFlat({ P: r.P, eps: 1 - v.Rf, th: a * D2R, a: v.a, k: v.k, lam: v.lam }).waves]);
+    return curve(W, H, pts, { xl: 'angle of incidence (°)', yl: 'OPD (waves)', limit: ['λ/4', 0.25], mark: [v.th / D2R, r.waves, 'this fold'] });
+  },
+  method: ['OPD = (P/π)·(α/k)·sin²θ·ε (Eq. 1.34), with ε = 1 − reflectance the absorbed fraction', 'P = irradiance · πD²/4', 'The heated face takes a sphere; reflected at an angle it gives different curvatures in and across the plane of incidence, i.e. astigmatism'],
+  notes: ['Table 1.6, α/k in 10⁻⁹ m/W: reaction-bonded SiC 12.3, silicon 16.0, ULE 22.9, OFHC copper 43.4, beryllium S-200 52.8, Zerodur 68.5, 6061 aluminium 141, fused silica 7980 400, Pyrex 2920.', 'Eq. 1.34 is ambiguous as printed; the P/π form reproduces Design Example 1.7 (0.767 µm), so that is the form used.'] },
 
 { id: 'budget', group: 'Large mirrors', title: 'Error budget', ref: 'Vol. 2 Eqs. 1.1a–1.2, Tables 1.1–1.2, Design Example 1.1',
   intro: 'Combine independent errors by root-sum-square, and convert between rms and peak-to-valley for the expected error shape.',
@@ -1356,6 +1569,60 @@ const CALCS = [
   },
   method: ['Thickness t(r) = t_c − s2(r) + s1(r) with exact spherical sags; V = ∫2πr·t dr from the hole to the rim; CG = ∫2πr·t·z_mid dr / V', 'Thin meniscus: W ≈ (π/4)·ρ·D³/ζ·[1 + 1/(128·f²)] (Eq. 2.42); CG ≈ (D/2)·(16f + ζ)/(16f·ζ) from the edge (Eq. 2.43)'],
   notes: ['The book compares Eq. 2.43 with a finite-element CG of 232 mm for the VLT mirror (about 1 %).'] },
+
+{ id: 'mscale', group: 'Large mirrors', title: 'Mirror scaling laws', ref: 'Vol. 2 Sec. 2.9, Eqs. 2.82–2.93, Table 2.6; Sec. 5.4.3, Eq. 5.4',
+  intro: 'A first guess at mirror mass from the published fits against diameter, Pearson\'s lightweight test, and the sag and natural frequency of a mirror scaled from one you know.',
+  inputs: [{ id: 'cls', label: 'Mirror type', type: 'select', def: 'solid', opts: Object.entries(OMC.MASSFITS).map(([k, f]) => [k, f[2]]) },
+    { id: 'D', label: 'Diameter', q: 'len', def: 1 }, { id: 'mKnown', label: 'Mass if known', q: 'mass', def: 0, note: '0 = use the fit' },
+    { mat: 'gl', label: 'Material', cats: GLASS.concat(METAL), map: { rho: 'rho', E: 'E', nu: 'nu' } },
+    { id: 'rho', label: 'Density', q: 'dens', def: 2530 }, { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 90.6 * GPa }, { id: 'nu', label: 'Poisson ratio', q: 'none', def: 0.24 },
+    { id: 'h', label: 'Thickness', q: 'len', def: 1 / 6, note: 'for the sag scaling' },
+    { h: 'Reference mirror (Eq. 5.4)' }, { id: 'yRef', label: 'Its self-weight sag', q: 'slen', def: 0.05e-6, note: '0 = skip the scaling' }, { id: 'DRef', label: 'Its diameter', q: 'len', def: 0.5 },
+    { id: 'hRef', label: 'Its thickness', q: 'len', def: 0.5 / 6 }, { mat: 'rf', label: 'Its material', cats: GLASS.concat(METAL), map: { rhoRef: 'rho', ERef: 'E', nuRef: 'nu' } },
+    { id: 'rhoRef', label: 'Its density', q: 'dens', def: 2530 }, { id: 'ERef', label: 'Its Young\'s modulus', q: 'mod', def: 90.6 * GPa }, { id: 'nuRef', label: 'Its Poisson ratio', q: 'none', def: 0.24 }],
+  example: { label: 'Table 2.6, tapered back', vals: { cls: 'contour', D: 18.2 * IN, mKnown: 36.3 * LB, rho: 2205 }, book: [['Pearson ratio', 8.9, 'none']] },
+  compute: v => {
+    if (!(v.D > 0 && v.rho > 0)) return { error: 'Diameter and density must be positive.' };
+    const r = OMC.mirrorScaling(v), A = Math.PI * v.D ** 2 / 4;
+    if (v.mKnown > 0) { const V = v.mKnown / v.rho, P = OMC.pearson(A, V); Object.assign(r, { V, P, light: P > 7, tEq: V / A }); }
+    return { ...r, mUse: v.mKnown > 0 ? v.mKnown : r.m };
+  },
+  hero: (r, v) => [v.mKnown > 0 ? 'Mass (as entered)' : 'Mass from the fit', r.mUse, 'mass'],
+  results: r => [['Mass from the fit for this type', r.m, 'mass'], ['Volume', r.V, 'vol'], ['Equivalent solid thickness', r.tEq, 'len'], ['Pearson\'s ratio A^1.5 / V', r.P, 'none', '', r.light ? 'good' : ''],
+    ...(r.y ? [['Scaled self-weight sag (Eq. 5.4)', r.y, 'slen'], ['Natural frequency from that sag', r.fn, 'hz'], ['Natural frequency of the reference', r.fnRef, 'hz']] : [])],
+  flags: r => [r.light ? ['Pearson\'s ratio is above 7: lightweight by his definition.', true] : ['Pearson\'s ratio is 7 or less: not lightweight by his definition.', false],
+    ['The fits average very different designs; expect a factor of two either way. A solid mirror\'s mount weighs about as much as the mirror (Vukobratovich).', true]],
+  draw(W, H, v, r) {
+    const short = { solid: 'Solid, 6:1', conv: 'Conventional lightweight', lw: 'All lightweight', struct: 'Structured (cored)', contour: 'Contoured back', ultra: 'Ultra-lightweight', be: 'Beryllium' };
+    return hbars(W, H, r.all.map(([k, m]) => [short[k], m, k === v.cls]), 'mass');
+  },
+  method: ['W = k·D^n with W in kg and D in m: solid 246·D^2.92, conventional lightweight 120·D^2.82, all lightweight 82·D^2.95, structured 68·D^2.90, contoured 106·D^2.71, ultra-lightweight 53·D^2.67, beryllium 26·D^2.31 (Eqs. 2.82–2.93)',
+    'Pearson: (face area)^1.5 / volume > 7 means lightweight (Sec. 2.9)', 'Δy = Δy_ref·(d/d_ref)²·[(d/h)/(d/h)_ref]²·(ρ/ρ_ref)·[(1 − ν²)/(1 − ν_ref²)]·(E_ref/E) (Eq. 5.4)', 'fn ≈ (1/2π)·√(g/Δy) (Sec. 2.2.4)'],
+  notes: ['Valente (1990) fitted 13 solid and 48 lightweight mirrors; the beryllium and ultra-lightweight fits rest on few designs.', 'Eq. 5.4 assumes the same support geometry, scaled with the mirror.', 'Table 2.6 lists Pearson ratios for contoured backs: flat back 4.9, concentric meniscus 5.3, tapered back 8.9, single arch 15.8.'] },
+
+{ id: 'dlsize', group: 'Large mirrors', title: 'Largest diffraction-limited mirror', ref: 'Vol. 2 Sec. 2.2.1, Eqs. 2.4–2.5, Design Example 2.1',
+  intro: 'The diameter at which a solid mirror of a given aspect ratio sags past the diffraction limit under its own weight, and the Danjon–Couder rigidity limit.',
+  inputs: [{ mat: 'gl', label: 'Mirror material', cats: GLASS.concat(METAL), map: { E: 'E', nu: 'nu', rho: 'rho' } },
+    { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 68.2 * GPa }, { id: 'nu', label: 'Poisson ratio', q: 'none', def: 0.332 }, { id: 'rho', label: 'Density', q: 'dens', def: 2680 },
+    { h: 'Mirror' }, { id: 'zeta', label: 'Aspect ratio D/h', q: 'none', def: 8 }, { id: 'Dact', label: 'Your diameter', q: 'len', def: 0.4, note: 'for the check' },
+    { h: 'Criterion' }, { id: 'lam', label: 'Wavelength', q: 'slen', def: 1e-6 }, { id: 'wf', label: 'Allowed wavefront p-v', q: 'waves', def: 0.25, note: 'λ/4 (Rayleigh); the surface gets half' }],
+  example: { label: 'Design Example 2.1', vals: { E: 68.2e9, nu: 0.33, rho: 390e-9 * 68.2e9 / G0, zeta: 8, lam: 1e-6, wf: 0.25 }, book: [['limiting diameter', 0.53, 'len']] },
+  compute: v => {
+    if (!(v.E > 0 && v.rho > 0 && v.zeta > 0 && v.wf > 0)) return { error: 'Modulus, density, aspect ratio and the allowance must be positive.' };
+    const dPV = v.wf * v.lam / 2, r = OMC.dlMirror({ ...v, dPV });
+    return { ...r, dPV, sagAct: r.sag(v.Dact) };
+  },
+  hero: r => ['Largest diffraction-limited diameter', r.Dmax, 'len'],
+  results: (r, v) => [['Allowed surface sag p-v', r.dPV, 'slen'], ['Weight density / modulus ρg/E', r.sw * 1e9, 'none', '×10⁻⁹ /m'], ['Thickness at that diameter', r.Dmax / v.zeta, 'len'],
+    ['Danjon–Couder rigid limit, D⁴/h² < 5 m² (glass)', r.Drigid, 'len'], ['Sag of your mirror (Eq. 2.4)', r.sagAct, 'slen', '', r.sagAct > r.dPV ? 'bad' : 'good'], ['Your mirror, waves of surface sag', r.sagAct / v.lam, 'waves']],
+  flags: (r, v) => [v.Dact > r.Dmax ? ['Your mirror is past the limit: it needs a multi-point support (see Number of support points) or a lower aspect ratio.', false] : ['Your mirror counts as small: a simple mount holds its figure.', true]],
+  draw(W, H, v, r) {
+    const names = ['Beryllium I-70H', 'AlBeMet 162', 'Silicon', 'Zerodur', 'Aluminum 6061-T6', 'Fused silica 7940', 'ULE 7971', 'Pyrex 7740'];
+    const items = names.map(n => MATERIALS.find(m => m.name === n)).filter(Boolean).map(m => [m.name, OMC.dlMirror({ E: m.E * 1e9, nu: m.nu, rho: m.rho * 1000, zeta: v.zeta, dPV: r.dPV }).Dmax, false]);
+    return hbars(W, H, [['This material', r.Dmax, true], ...items], 'len', ['your D', v.Dact]);
+  },
+  method: ['δ_PV ≈ 0.02·(ρg/E)·(1 − ν²)·ζ²·D² (Eq. 2.4)', 'D_max = √[δ_PV / (0.02·(ρg/E)·(1 − ν²)·ζ²)]', 'Surface allowance = half the wavefront allowance (λ/4 wavefront → λ/8 surface)', 'Danjon and Couder: rigid when D⁴/h² < 5 m², i.e. D < √5/ζ in m'],
+  notes: ['For 6:1 borosilicate in visible light (λ/8 at 560 nm = 70 nm), Eq. 2.5 gives 0.58 m and Danjon–Couder 0.37 m; the book takes about 0.5 m as the change from small to large mirrors.', 'Eq. 2.4 is for a solid mirror on a simple support; ρ/E there is weight density over modulus, in 1/m.'] },
 
 { id: 'mtherm', group: 'Large mirrors', title: 'Mirror thermal distortion', ref: 'Vol. 2 Eqs. 1.35–1.50, Table 1.7, Design Examples 1.8–1.10',
   intro: 'Spherical aberration and focus shift from an axial temperature gradient, sag from CTE inhomogeneity, and how long the mirror takes to settle.',
@@ -1701,7 +1968,7 @@ function update(c) {
   hero.innerHTML = `<div class="lab">${esc(hl)}</div><span class="val">${esc(nf(toDisp(hv, hq)))}</span><span class="u">${esc(U(hq)[0])}</span>${alt}`;
   res.innerHTML = c.results(r, v).map(([l, x, q, note, cls]) => `<tr class="${cls || ''}"><td>${esc(l)}</td><td class="v">${esc(nf(toDisp(x, q)))} ${esc(note && q === 'none' ? note : U(q)[0])}</td></tr>`).join('');
   let flags = (c.flags ? c.flags(r, v) : []).map(([t, ok]) => `<div class="flag${ok ? ' ok' : ''}">${esc(t)}</div>`).join('');
-  if (exampleOn === c.id) flags = `<div class="flag ok"><b>${esc(c.example.label)} loaded.</b> Book: ${c.example.book.map(b => `${esc(b[0])} ${esc(fq(b[1], b[2]))}`).join('; ')}. Compare with the results here.</div>` + flags;
+  if (exampleOn === c.id) flags = `<div class="flag ok"><b>${esc(c.example.label)} loaded.</b> ${esc(c.example.src || 'Book')}: ${c.example.book.map(b => `${esc(b[0])} ${esc(fq(b[1], b[2]))}`).join('; ')}. Compare with the results here.</div>` + flags;
   const rw = typeof exampleOn === 'string' && exampleOn.startsWith(`rw:${c.id}:`) && REAL[c.id][+exampleOn.split(':')[2]];
   if (rw) flags = `<div class="flag ok"><b>${esc(rw.label)} loaded.</b> ${esc(rw.note || 'Published figures where the source gives them; the rest are typical values, so treat the results as an estimate.')}</div>` + flags;
   fl.innerHTML = flags;

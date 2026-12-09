@@ -388,6 +388,53 @@ check('V1 DE 9.3', 'coated reflectance, Eq. 9.18 (book 0.017)', C.arCoat(1, 1.38
 r = C.wedge({ n: 1.517, V: 64.2, th: 1 * C.D2R, beta: 0, I: 0, nf: 0 });
 check('V1 Eq 7.142', 'thin-wedge deviation vs exact, 1° BK7', r.dev, r.exact, 0.002);
 
+// V1 DE 5.2 dioptre adjustment. Eq. 5.5 gives 0.0625 in. per dioptre as printed; the example then uses half of that
+// (0.031 in.) for its travel, so Eq. 5.6 is checked with the book's own travel of 0.248 in.
+r = C.diopter({ fE: 1.569 * IN, Dr: 4, phi: 120 * C.D2R, starts: 1 });
+check('V1 DE 5.2', 'travel per dioptre (in)', r.perD / IN, 0.0625, 0.002);
+check('V1 DE 5.2', 'Eq. 5.6 lead for 0.248 in. travel, ±120° (in)', 0.248 * Math.PI / (120 * C.D2R) / IN * IN, 0.375, 0.01);
+check('V1 Fig 5.40', 'six-start thread: groove spacing (in)', C.diopter({ fE: 1.569 * IN, Dr: 2, phi: 120 * C.D2R, starts: 6 }).pitch / IN, 0.0625, 0.002);
+
+// V1 Eq. 3.8 stress birefringence: N-BK7, Ks = 2.77e-6 mm²/N, 1 MPa over 10 mm
+r = C.birefringence({ Ks: 2.77e-12, S: 1e6, t: 0.01, tol: 1e-6, lam: 633e-9 });
+check('V1 Eq 3.8', 'OPD, N-BK7, 1 MPa, 10 mm (nm)', r.OPD * 1e9, 27.7, 0.001);
+check('V1 Eq 3.8', 'stress for 10 nm/cm (MPa)', r.Sallow / 1e6, 0.361, 0.002);
+
+// V1 DE 7.24-7.26 delta prism, n = 1.8503
+r = C.deltaPrism({ n: 1.8503, A: 34e-3, rho: 4440, EFL: 175e-3, EP: 35e-3, hfov: 3.5 * C.D2R });
+check('V1 DE 7.24', 'apex half-angle θ (deg)', r.th / C.D2R, 25.916, 0.0001);
+check('V1 DE 7.25', 'I1 for the lower rim ray (deg)', r.I1 / C.D2R, 35.071, 0.0002);
+check('V1 DE 7.25', "I1' (deg)", r.I1p / C.D2R, 18.092, 0.0002);
+check('V1 DE 7.25', 'I2 at the TIR face (deg)', r.I2 / C.D2R, 33.740, 0.0002);
+check('V1 DE 7.25', 'critical angle (deg)', r.Ic / C.D2R, 32.7145, 0.0001);
+check('V1 DE 7.26', 'volume (cm³)', r.V * 1e6, 59.074, 0.001);
+check('V1 DE 7.26', 'mass (kg)', r.m, 0.262, 0.002);
+
+// V2 Sec. 2.9 scaling: Pearson's ratio from Table 2.6 and the mass fits
+check('V2 Tab 2.6', "Pearson ratio, flat back", C.pearson(254.4, 835.2), 4.9, 0.01);
+check('V2 Tab 2.6', "Pearson ratio, tapered back", C.pearson(254.4, 456.0), 8.9, 0.01);
+check('V2 Eq 2.86', 'solid mirror mass at 2 m (kg)', C.massFit('solid', 2), 246 * 2 ** 2.92, 1e-9);
+check('V2 Eq 5.4', 'sag scales as D⁴ at fixed aspect ratio', C.scaleSag({ yRef: 1e-7, DRef: 1, hRef: 1 / 6, rhoRef: 2500, nuRef: 0.2, ERef: 9e10, D: 2, h: 2 / 6, rho: 2500, nu: 0.2, E: 9e10 }), 4e-7, 1e-9);
+check('V2 Sec 2.9', 'fn from 1 µm self-weight sag (Hz)', C.fnSag(1e-6), 498.4, 0.001);
+
+// V2 DE 1.7 oblique flat, Pyrex, 1050 W/m² on 200 mm, 95 % reflective, 45°
+r = C.obliqueFlat({ P: 1050 * Math.PI * 0.1 ** 2, eps: 0.05, th: 45 * C.D2R, a: 3.3e-6, k: 1.13, lam: 0.54e-6 });
+check('V2 DE 1.7', 'incident power (W)', 1050 * Math.PI * 0.1 ** 2, 33, 0.001);
+check('V2 DE 1.7', 'OPD (µm)', r.OPD * 1e6, 0.767, 0.002);
+check('V2 DE 1.7', 'OPD in waves at 0.54 µm', r.waves, 1.4, 0.02);
+
+// V2 DE 2.1 and Eq. 2.5: diffraction-limited diameter
+r = C.dlMirror({ rho: 390e-9 * 68.2e9 / C.G0, E: 68.2e9, nu: 0.33, zeta: 8, dPV: 125e-9 });
+check('V2 DE 2.1', 'aluminium 8:1, λ = 1 µm: limiting D (m)', r.Dmax, 0.530, 0.002);
+r = C.dlMirror({ rho: 304e-9 * 63e9 / C.G0, E: 63e9, nu: 0.2, zeta: 6, dPV: 70e-9 });
+check('V2 Eq 2.5', 'borosilicate 6:1, visual: limiting D (m)', r.Dmax, 0.58, 0.01);
+check('V2 Sec 2.2', 'Danjon–Couder rigid limit, 6:1 (m)', r.Drigid, 0.37, 0.01);
+
+// V2 DE 6.1 beryllium mirror, 20 in., 6:1, rim supported
+r = C.metalMirror({ D: 20 * IN, t: 20 * IN / 6, E: 42e6 * PSI, nu: 0.08, rho: 0.067 * LBIN3, Er: 73e9, nur: 0.17, rhor: 2205, aG: 1, sigma: 8e-9, lam: 633e-9, I: 0 });
+check('V2 DE 6.1', 'mirror weight (lb)', r.m / LB, 70.16, 0.001);
+check('V2 DE 6.1', 'self-weight sag (µin)', r.dy / IN * 1e6, 1.26, 0.002);
+
 console.log(rows.join('\n'));
 console.log(`\n${pass} passed, ${fail} failed`);
 if (typeof process !== 'undefined') process.exitCode = fail ? 1 : 0;

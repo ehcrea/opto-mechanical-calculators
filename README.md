@@ -2,7 +2,7 @@
 
 **Live:** https://ehcrea.github.io/opto-mechanical-calculators/
 
-**Status:** v0.5: 49 calculators and a materials library, checked against the books' design examples. v0.5 adds a labelled construction sketch, drawn live from the inputs, to every calculator that had only a chart (a Construction / Chart switch above the figure), and real-world examples with sources: the VLT, Gemini North, Subaru and Keck primary mirrors, a Thorlabs LA1951 lens and the NASA GEVS workmanship vibration level. v0.4 added static fatigue, bonded-joint stress, lens stack thermal dimensions, domes, wedges, a periscope, shock, edge supports, the Hindle mount, ball joints, lifting stress and the Serrurier truss, and fixed inputs not updating the results.
+**Status:** v0.6: 56 calculators and a materials library, checked against the books' design examples. v0.6 adds the eyepiece dioptre adjustment, stress birefringence, the delta prism, a heated fold mirror, metal mirror sag with diamond-turning tolerances, mirror mass scaling laws and the largest diffraction-limited mirror. v0.5 added a labelled construction sketch, drawn live from the inputs, to every calculator, and real-world examples with sources (VLT, Gemini North, Subaru, Keck, a Thorlabs lens, NASA GEVS).
 
 Browser-based design calculators for opto-mechanical engineering: lens mounting, interface stress, glass fracture, windows, prisms, mirrors and their supports, lightweight mirrors, flexures, lens barrels, athermal mounts, adhesive bonds and random vibration, with a built-in materials library. The equations follow P. R. Yoder Jr. and D. Vukobratovich, *Opto-Mechanical Systems Design*, 4th ed., Vols. 1 and 2 (CRC Press, 2015). Each calculator cites the equation numbers it uses; references without a volume are to Vol. 1.
 
@@ -22,6 +22,7 @@ SI and US units, light and dark themes, printable, installable as an app that wo
 | | Flange retainer: thickness, deflection, stress | Eqs. 4.19–4.23, DE 4.10 |
 | | Spring clips | Eqs. 4.24–4.25, 8.5, DE 4.11 |
 | | Spacer length between lenses | Eqs. 5.1–5.3, DE 5.1 |
+| | Eyepiece dioptre adjustment: travel and thread lead | Sec. 5.5.6, Eqs. 5.5–5.6, DE 5.2 |
 | Interface stress | Contact stress at sharp-corner, tangent and toroidal seats | Sec. 11.4.6, Eqs. 11.32–11.53 |
 | | Radial thermal stress and hoop stress | Sec. 11.7.1–11.7.2, Eqs. 11.59–11.65 |
 | | Preload vs temperature (K3) | Sec. 11.7.3, Eqs. 11.66, 11.72–11.74 |
@@ -32,17 +33,21 @@ SI and US units, light and dark themes, printable, installable as an app that wo
 | | Glass fracture mechanics (K_IC, critical flaw) | Sec. 11.3.2, Eqs. 11.12a–b, Table 11.2 |
 | | Static fatigue and proof testing | Sec. 11.3.5–11.3.6, Eqs. 11.25–11.32, Table 11.6 |
 | | Cemented or bonded joint stress (Chen and Nelson) | Eqs. 4.32, 11.89–11.96, DE 11.13–11.14 |
+| | Stress birefringence and the stress a tolerance allows | Eq. 3.8, Table 3.2, Sec. 11.4.3 |
 | Windows and prisms | Window under pressure: thickness, stress, deflection, OPD | Sec. 6.5, Eqs. 6.2, 6.7, 6.9–6.11 |
 | | Dome under air load and launch | Eqs. 6.3–6.6, DE 6.2–6.3 |
 | | Prism sizer (right-angle, cube, rhomboid, Porro, penta, Dove) | Sec. 7.3, 7.5 |
 | | Porro prism TIR field | Eqs. 7.1, 7.11–7.12, DE 7.3 |
+| | Delta prism: apex angle, TIR check, size | Sec. 7.5.5, Eqs. 7.111–7.122, DE 7.24–7.26 |
 | | Plate image shift | Sec. 7.2.2, Eqs. 7.3–7.4 |
 | | Wedge, Risley pair, Fresnel reflectance and single-layer coating | Eqs. 7.142–7.143, 9.15–9.18, DE 9.3 |
 | | Adhesive bond size | Sec. 8.4.1, Eq. 8.8 |
 | | Prism clamp: elastomer pad, cantilever and straddling springs | Eqs. 8.1–8.7, DE 8.1–8.2 |
 | Mirrors | Self-weight sag: disc or rectangle on its rim, disc on three points | Eqs. 9.20–9.22, 11.1–11.3, DE 9.5–9.7, 11.1 |
+| | Metal mirror sag against glass, diamond-turning finish and tolerances | V2 DE 6.1, Tables 6.14, 6.17 |
 | | Beam footprint on a tilted mirror | Eqs. 9.6–9.11, DE 9.2 |
 | | Two-mirror periscope | Eqs. 9.1–9.5, DE 9.1 |
+| | Heated fold mirror: astigmatic OPD | V2 Eq. 1.34, Table 1.6, DE 1.7 |
 | Flexures | Strut stiffness: plain, stepped, blade-ended | Sec. 10.3.1, Eqs. 10.1–10.5, DE 10.2–10.4 |
 | | Two-hole flexure hinge | Eqs. 10.12–10.19, DE 10.5 |
 | | Leaf and folded leaf spring | Eqs. 10.6–10.11, 10.21–10.27, DE 10.6 |
@@ -54,6 +59,8 @@ SI and US units, light and dark themes, printable, installable as an app that wo
 | | Hindle nine-point support | V2 Eqs. 4.12–4.15 |
 | | Lightweight mirror: open back or sandwich, sag on N points, quilting | V2 Eqs. 2.6–2.26, 2.45–2.61, DE 2.2–2.3 |
 | | Mirror mass and centre of gravity | V2 Eqs. 2.42–2.43, DE 2.7 |
+| | Mirror scaling laws: mass fits, Pearson ratio, scaled sag and frequency | V2 Eqs. 2.82–2.93, 5.4, Table 2.6 |
+| | Largest diffraction-limited mirror, Danjon–Couder limit | V2 Eqs. 2.4–2.5, DE 2.1 |
 | | Thermal distortion and thermal time constant | V2 Eqs. 1.35–1.50, DE 1.8–1.10 |
 | | Ball-and-socket breakaway moment | V2 Eq. 5.3, DE 5.1 |
 | | Lifting stress (central plug or edge ring) | V2 Eqs. 5.12–5.13, Table 5.5, DE 5.2–5.3 |
@@ -71,7 +78,7 @@ SI and US units, light and dark themes, printable, installable as an app that wo
 node tests/calc.test.js
 ```
 
-185 checks pass. The largest differences are 4.2% and 4.0% in DE 11.13 and 11.14, where the book has arithmetic slips (listed below), and 3.2% in DE 9.5, where the book uses 5m + 2; all others are within 2.5% (the book's own rounding). Where the book gives no worked example (static fatigue, Hindle radii, Airy points), the tests check the equations against the book's tables and limits. Every calculator in the page also has a button that loads its book example.
+210 checks pass. The largest differences are 4.2% and 4.0% in DE 11.13 and 11.14, where the book has arithmetic slips (listed below), and 3.2% in DE 9.5, where the book uses 5m + 2; all others are within 2.5% (the book's own rounding). Where the book gives no worked example (static fatigue, Hindle radii, Airy points, birefringence, mass scaling), the tests check the equations against the book's tables and limits. Every calculator in the page also has a button that loads its book example.
 
 ## Files
 
@@ -97,6 +104,9 @@ node tests/calc.test.js
   - V2 DE 7.4 prints α = 8.5 ppm/K for stainless but computes with 9.9 ppm/K, and gives δ_G of BK7 as +4.33 ppm/K where DE 7.5 uses −4.33 ppm/K.
   - Eq. 9.20 (DE 9.5) prints 5m + 2 where Roark has 5m + 1; the calculator uses Roark.
   - DE 9.6 uses t = 3.333 in. in its arithmetic although the plate is 4 in. thick.
+  - DE 5.2 prints 0.0625 in. per dioptre from Eq. 5.5a, then uses half of it (0.031 in.), so its travel (±0.124 in.) and lead (0.375 in.) are half what the equations give. The calculator follows the equations.
+  - V2 DE 6.1 calls its 1.26 µin. sag about 0.06 wave at 633 nm; it is 0.050 wave.
+  - V2 Eq. 1.34 is ambiguous as printed; the form with P/π reproduces DE 1.7 and is used.
   - DE 8.1 prints a wrong coefficient in its intermediate CCM value; its pad diameter (0.94 in.) is right and is reproduced.
   - DE 8.3 (straddling spring) is internally inconsistent: its stress uses t = 0.1 in. With its stated inputs the equations give about 0.49 in. deflection and 347 ksi.
   - DE 10.3 and 10.4 approximate the stepped-strut bending with a (7/6)³ factor, and 10.4 has a typo in h; the strut calculator integrates the sections exactly.
