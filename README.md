@@ -2,7 +2,7 @@
 
 **Live:** https://ehcrea.github.io/opto-mechanical-calculators/
 
-**Status:** v0.7: 62 calculators and a materials library, checked against the books' design examples. v0.7 adds hardness scale conversion, vibration criteria (VC curves), the anamorphic prism pair, a constraint counter, the refractive index of air and counterweight compensation. v0.6 added the eyepiece dioptre adjustment, stress birefringence, the delta prism, a heated fold mirror, metal mirror sag with diamond-turning tolerances, mirror mass scaling laws and the largest diffraction-limited mirror. v0.5 added a labelled construction sketch, drawn live from the inputs, to every calculator, and real-world examples with sources (VLT, Gemini North, Subaru, Keck, a Thorlabs lens, NASA GEVS).
+**Status:** v0.8: 63 calculators and a materials library, checked against the books' design examples. v0.8 adds mirror natural frequencies, extends the prism sizer from 6 to 22 types, and lets the thermal defocus calculator take δG for 208 glasses, crystals, plastics and liquids from Vol. 1 Table 3.11. v0.7 added hardness scale conversion, vibration criteria (VC curves), the anamorphic prism pair, a constraint counter, the refractive index of air and counterweight compensation. v0.6 added the eyepiece dioptre adjustment, stress birefringence, the delta prism, a heated fold mirror, metal mirror sag with diamond-turning tolerances, mirror mass scaling laws and the largest diffraction-limited mirror. v0.5 added a labelled construction sketch, drawn live from the inputs, to every calculator, and real-world examples with sources (VLT, Gemini North, Subaru, Keck, a Thorlabs lens, NASA GEVS).
 
 Browser-based design calculators for opto-mechanical engineering: lens mounting, interface stress, glass fracture, windows, prisms, mirrors and their supports, lightweight mirrors, flexures, lens barrels, athermal mounts, adhesive bonds and random vibration, with a built-in materials library. The equations follow P. R. Yoder Jr. and D. Vukobratovich, *Opto-Mechanical Systems Design*, 4th ed., Vols. 1 and 2 (CRC Press, 2015). Each calculator cites the equation numbers it uses; references without a volume are to Vol. 1.
 
@@ -17,6 +17,7 @@ SI and US units, light and dark themes, printable, installable as an app that wo
 | Environment | Random vibration response (Miles equation) | Sec. 2.2.4, Eqs. 2.1–2.2 |
 | | Shock, random response and settling time | V2 Eqs. 1.29–1.32, DE 1.5–1.6 |
 | | Vibration criteria (ISO, VC-A to VC-G): which curve a site meets | Sec. 2.2.4, Fig. 2.10, Table 2.3; V2 Table 1.5 |
+| | Mirror natural frequencies: lateral, axial, rocking, twist, drumhead | V2 Eqs. 1.16–1.24, DE 1.3–1.4 |
 | Lens mounting | Lens weight and centre of gravity | Sec. 4.3, Eqs. 4.1–4.9 |
 | | Axial preload to hold a lens | Sec. 4.6.1, Eqs. 4.10–4.12 |
 | | Threaded retaining ring: torque and finest thread | Sec. 4.6.2, Eqs. 4.13–4.18 |
@@ -38,7 +39,7 @@ SI and US units, light and dark themes, printable, installable as an app that wo
 | | Stress birefringence and the stress a tolerance allows | Eq. 3.8, Table 3.2, Sec. 11.4.3 |
 | Windows and prisms | Window under pressure: thickness, stress, deflection, OPD | Sec. 6.5, Eqs. 6.2, 6.7, 6.9–6.11 |
 | | Dome under air load and launch | Eqs. 6.3–6.6, DE 6.2–6.3 |
-| | Prism sizer (right-angle, cube, rhomboid, Porro, penta, Dove) | Sec. 7.3, 7.5 |
+| | Prism sizer: 22 types, from right-angle and penta to Pechan, Abbe–Koenig, cube corner and axicon | Sec. 7.3–7.6, DE 7.4–7.28 |
 | | Porro prism TIR field | Eqs. 7.1, 7.11–7.12, DE 7.3 |
 | | Delta prism: apex angle, TIR check, size | Sec. 7.5.5, Eqs. 7.111–7.122, DE 7.24–7.26 |
 | | Anamorphic prism pair: beam magnification | Sec. 7.7, Fig. 7.55 (standard refraction formulas) |
@@ -69,7 +70,7 @@ SI and US units, light and dark themes, printable, installable as an app that wo
 | | Ball-and-socket breakaway moment | V2 Eq. 5.3, DE 5.1 |
 | | Lifting stress (central plug or edge ring) | V2 Eqs. 5.12–5.13, Table 5.5, DE 5.2–5.3 |
 | Structures (Vol. 2) | Lens barrel: wall, droop with shear, frequency | V2 Eqs. 7.2–7.15, DE 7.1–7.2 |
-| | Thermal defocus and two-material athermal mount | V2 Eqs. 7.24–7.31, DE 7.4–7.5 |
+| | Thermal defocus and two-material athermal mount (glass δG from V1 Table 3.11) | V2 Eqs. 7.24–7.31, DE 7.4–7.5 |
 | | Athermal truss | V2 Eqs. 7.18–7.19, DE 7.3 |
 | | Serrurier truss and Airy points | V2 Eqs. 7.32–7.34 |
 | | Tangential spider vanes | V2 Eqs. 7.36–7.37, DE 7.6 |
@@ -84,7 +85,7 @@ SI and US units, light and dark themes, printable, installable as an app that wo
 node tests/calc.test.js
 ```
 
-229 checks pass. The largest differences are 4.2% and 4.0% in DE 11.13 and 11.14, where the book has arithmetic slips (listed below), and 3.2% in DE 9.5, where the book uses 5m + 2; all others are within 2.5% (the book's own rounding). Where the book gives no worked example (static fatigue, Hindle radii, Airy points, birefringence, mass scaling, air index, constraint counts), the tests check the equations against the book's tables and limits. Every calculator in the page also has a button that loads its book example.
+264 checks pass. The largest differences are 4.2% and 4.0% in DE 11.13 and 11.14, where the book has arithmetic slips (listed below), and 3.2% in DE 9.5, where the book uses 5m + 2; all others are within 2.5% (the book's own rounding). Where the book gives no worked example (static fatigue, Hindle radii, Airy points, birefringence, mass scaling, air index, constraint counts), the tests check the equations against the book's tables and limits. Every calculator in the page also has a button that loads its book example.
 
 ## Files
 
@@ -125,6 +126,7 @@ node tests/calc.test.js
   - Eq. 11.32 writes K_IC^(2−n) because the book defines v = A·K_I^n; the calculator writes it with the crack velocity v0 at K_IC, which gives K_IC².
   - V2 Sec. 3.2 calls δrms of Eq. 3.1 a wavefront error with 2δrms reflected, but its Pyrex limits (56.7 in. flat, 34.6 in. at K = 0.3) match δrms = 0.071 wave from Eq. 3.1 itself. In V2 Table 3.2 the strap (0.0340) and ±30° (0.6348) values at K = 0.2 do not follow from their own constants (0.0233, 0.281).
   - Fig. 3.22 (hardness) is an approximate chart; the calculator reads it from ticks digitized off the page, so expect 10 to 20 % scatter. Sec. 7.7 (anamorphic prisms) and V2 Sec. 7.8 (counterweights) give no equations; those calculators use standard refraction and beam formulas.
+  - V2 Eq. 1.24 (rocking frequency of a mirror on its flexures) is 4 times the rigid-disc value 2N·kA/m, which the calculator uses. V1 DE 7.16 prints tA = 162.918 mm where its own 4.801A gives 182.918 mm; DE 7.19 says A = 20 mm but lists values for 38.1 mm.
   - V2 DE 5.3 uses d = 8 m for the 8.2 m VLT mirror (15.8 MPa; 16.6 MPa with 8.2 m).
 - IR crystal properties are typical published values; their fracture strengths come from the book's Table 6.1. Check vendor datasheets before relying on any material value.
 - These are preliminary-design estimates, not a substitute for detailed analysis or testing.

@@ -10,7 +10,7 @@
  *   the cache.
  */
 'use strict';
-const CACHE = "opto-mechanical-calculators-a42a844922f2";
+const CACHE = "opto-mechanical-calculators-5a05faa0b16e";
 const PREFIX = "opto-mechanical-calculators-";
 const FILES = [
   "css/style.css",

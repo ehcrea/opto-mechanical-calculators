@@ -153,6 +153,10 @@ const KICS = [['Corning 7940 fused silica', 0.74], ['Corning 7971 ULE', 0.75], [
   ['Schott SF1', 0.64], ['Schott SF7', 0.67], ['SF58', 0.38], ['LaK10', 0.95], ['KzF6', 1.03], ['ZnSe', 0.5], ['ZnS', 1.0], ['Germanium (single crystal)', 0.7], ['Silicon', 0.9],
   ['ALON', 1.4], ['Sapphire', 2.0], ['Y₂O₃', 0.7], ['SiC', 4.0], ['Diamond (single crystal)', 3.4]].map(([name, K]) => ({ name, K, cat: '' }));
 SRC.kic = () => KICS;
+/* coefficient of thermal defocus δG and thermo-optic coefficient γG (ppm/K), Vol. 1 Table 3.11 (after Jamieson 1992) */
+const DGTABLE = [["BAF3",-4.09,11.51],["BAF4",-4.04,11.76],["BAF5",-2.74,11.26],["BAF50",-7.17,9.43],["BAF52",-8.0,8.8],["BAF53",-1.92,11.08],["BAF54",-1.96,10.44],["BAF8",-1.69,12.31],["BAF9",-0.6,12.4],["BAK1",-5.72,9.48],["BAK2",-6.96,9.04],["BAK4",-3.0,11.0],["BAK5",-6.73,8.87],["BAK50",8.99,16.39],["BAK6",-4.91,9.69],["BALF4",0.26,13.06],["BALF5",-7.27,8.93],["BALF50",-8.19,8.41],["BALF51",-6.75,9.45],["BALF6",-2.03,11.37],["BALF8",-6.5,10.1],["BALK1",-10.94,7.26],["BALKN3",-5.82,9.98],["BASF1",-5.11,11.89],["BASF10",-5.38,11.82],["BASF13",-2.17,12.03],["BASF5",6.36,22.16],["BASF51",6.32,17.12],["BASF52",4.51,14.91],["BASF54",-0.06,14.54],["BASF55",5.63,15.83],["BASF56",-2.36,13.84],["BASF57",-2.21,11.99],["BASF6",-3.69,11.11],["BASF64",-3.68,10.92],["BK1",-6.54,8.86],["BK10",-1.49,10.11],["BK3",1.81,12.41],["BK6",-5.88,9.72],["BK7",-4.33,9.87],["F1",-5.32,12.08],["F14",-2.36,13.44],["F15",-3.26,12.94],["F2",-3.82,12.58],["F3",-2.58,13.42],["F4",-4.37,12.23],["F5",-2.48,13.52],["F6",-3.79,13.21],["F9",-2.2,13.2],["FK3",-11.66,4.74],["FK5",-14.89,3.51],["FK51",-29.35,-2.15],["FK52",-30.68,-1.88],["FK54",-30.66,-1.46],["FN11",-3.93,11.07],["K10",-1.04,11.96],["K11",-2.31,10.49],["K3",-7.08,9.52],["K3 (second entry)",-1.84,11.36],["K4",-3.01,11.59],["K5",-7.76,8.64],["K50",-2.18,11.82],["K51",5.75,14.35],["K7",-8.03,9.52],["KF3",-3.96,12.24],["KF50",-1.63,12.97],["KF9",-1.42,12.18],["KZFN1",-3.39,10.81],["KZFS1",-2.01,7.99],["KZFS6",-0.96,9.24],["KZFS8",3.3,13.9],["KZFSN2",-1.54,10.66],["KZFSN2 (second entry)",1.82,10.82],["KZFSN4",1.89,10.89],["KZFSN5",2.04,11.04],["KZFSN7",2.61,12.21],["LAF2",-9.02,7.18],["LAF21",-1.9,9.9],["LAF22",-4.24,9.76],["LAF25",2.79,14.39],["LAF26",3.35,14.55],["LAF3",-7.33,7.87],["LAF9",3.11,17.51],["LAFN10",-0.15,11.25],["LAFN23",-9.08,7.12],["LAFN24",0.85,11.65],["LAFN28",-1.18,10.42],["LAFN7",3.46,14.06],["LAK10",-1.15,10.25],["LAK11",-7.96,6.44],["LAK21",-7.63,5.97],["LAK23",-11.19,4.61],["LAK28",-0.73,10.67],["LAK8",-1.07,10.13],["LAK9",-2.89,9.71],["LAKL21",-3.28,8.92],["LAKN12",-9.69,5.51],["LAKN13",-11.03,5.77],["LAKN14",-2.27,8.73],["LAKN16",1.25,11.85],["LAKN7",-7.86,6.34],["LASF11",-0.14,11.46],["LASF13",3.1,15.5],["LASF3",0.66,11.66],["LASF32",-4.37,11.43],["LASFN15",-2.33,10.67],["LASFN30",-2.04,10.36],["LASFN31",-2.64,10.96],["LASFN9",-3.18,11.62],["LF1",-6.45,10.55],["LF3",-5.07,11.13],["LF5",-6.75,11.45],["LF8",-6.76,10.24],["LGSK2",-20.31,3.89],["LLF1",-5.01,11.19],["LLF4",-5.73,10.67],["LLF6",-3.53,11.47],["LaSF11",-0.14,11.46],["PK2",-3.95,9.85],["PK3",-4.58,9.62],["PK50",-11.42,6.18],["PK51",-31.82,-5.62],["PK51A",-28.12,-2.72],["PSK2",-3.97,8.83],["PSK3",-3.58,8.82],["PSK50",-11.64,5.56],["PSK52",-11.55,5.45],["PSK53",-15.37,3.43],["SF1",0.11,16.31],["SF10",1.05,16.05],["SF11",8.01,20.21],["SF12",-1.89,13.71],["SF13",2.96,17.16],["SF14",5.75,18.95],["SF15",-1.15,14.65],["SF16",-3.01,13.79],["SF18",1.02,17.22],["SF19",-0.27,15.13],["SF2",-3.33,13.47],["SF3",0.33,17.13],["SF4",2.51,18.51],["SF5",-2.18,14.22],["SF50",-8.73,11.47],["SF53",0.42,16.82],["SF54",1.69,17.09],["SF55",0.64,17.04],["SF56",-0.1,15.7],["SF57",4.81,21.41],["SF58",4.09,22.09],["SF6",3.72,19.92],["SF61",1.62,17.42],["SF62",-1.17,15.23],["SF63",0.82,17.22],["SF7",-1.82,13.98],["SF9",0.97,17.32],["SFL56",-8.36,9.04],["SFL6",-9.61,8.39],["SFN64",-7.3,9.7],["SK1",-1.62,10.58],["SK10",-5.03,8.97],["SK11",-3.51,9.49],["SK12",-3.54,9.26],["SK14",-3.6,8.4],["SK15",-5.89,7.91],["SK16",-5.68,6.92],["SK19",-4.14,8.66],["SK2",-0.67,11.33],["SK20",-3.38,9.42],["SK4",-4.22,8.58],["SK5",-1.67,9.33],["SK51",-12.69,5.11],["SK52",0.34,12.34],["SK55",-3.05,8.95],["SK6",-0.94,11.46],["SK9",-0.26,11.74],["SKN18",0.18,12.98],["SSK1",-1.4,11.2],["SSK2",-1.51,10.89],["SSK4",-3.46,8.74],["SSK51",-6.86,8.34],["SSK52",-3.53,9.87],["SSKN8",-4.94,9.26],["TIF2",-9.87,7.33],["TiK1",-17.85,2.75],["ZK5",-6.8,10.6],["ZKN7",6.07,15.07],["AMTIR1",33.47,59.47],["CdTe",52.46,61.46],["CsBr",68.84,164.64],["CsI",-174.05,-74.05],["GaAs",58.56,70.36],["Germanium",124.87,136.27],["KBr",-106.44,-51.24],["KCl",-99.25,-27.25],["KI",-125.76,-40.56],["KRS5",-233.22,-111.22],["NaCl",-97.44,-9.44],["Silicon",61.93,66.93],["ZnS",26.17,41.97],["ZnSe",34.12,49.32],["Acrylic",-278.4,-154.4],["Polycarbonate",-253.4,-117.4],["Polystyrene",-289.7,-189.7],["SAN",-246.5,-146.5],["CG305974",-1076.26,1076.26],["CG505257",-923.66,-923.66],["CG710209",-926.27,-926.27],["CG810184",-1113.27,-1113.27]];
+const DGCATS = {"AMTIR1":"IR & crystal","CdTe":"IR & crystal","CsBr":"IR & crystal","CsI":"IR & crystal","GaAs":"IR & crystal","Germanium":"IR & crystal","KBr":"IR & crystal","KCl":"IR & crystal","KI":"IR & crystal","KRS5":"IR & crystal","NaCl":"IR & crystal","Silicon":"IR & crystal","ZnS":"IR & crystal","ZnSe":"IR & crystal","Acrylic":"Plastic","Polycarbonate":"Plastic","Polystyrene":"Plastic","SAN":"Plastic","CG305974":"Index-matching liquid","CG505257":"Index-matching liquid","CG710209":"Index-matching liquid","CG810184":"Index-matching liquid"};
+SRC.dg = () => DGTABLE.map(([name, dG, gG]) => ({ name, dG, gG, cat: DGCATS[name] || 'Schott glass (1992 names)' }));
 
 /* ---------- construction sketches (schematic, live from the inputs) ---------- */
 
@@ -333,6 +337,18 @@ const SKETCH = {
     s += SK.line(cwx, ly, cwx, ly + 26, 'stroke="var(--text)" stroke-width="2"') + `<rect x="${cwx - 14}" y="${ly + 26}" width="28" height="30" ${MET}/>` + SK.txt(cwx - 18, ly + 46, `${fq(r.mc, 'mass', 3)}`, 'end');
     s += SK.dim(px, ly + 92, ax, ly + 92, `a = ${fq(v.a, 'len', 3)}`) + SK.gravity(W - 30, H - 60, 28);
     return s + SK.txt(16, 22, `droop ${fq(r.tip, 'slen', 3)} at the tip cancelled`) + SK.txt(16, 42, 'dashed: without the counterweight', 'start', 'var(--text-3)');
+  },
+  mfreq(W, H, v, r) {
+    const N = Math.max(3, Math.round(v.N)), cx = W * 0.5, cy = H / 2 + 14, R = Math.min(H * 0.28, W * 0.26);
+    let s = SKDEFS + `<circle cx="${cx}" cy="${cy}" r="${R}" ${GLS}/>` + SK.txt(cx, cy + 5, `${fq(v.D, 'len', 3)} × ${fq(v.h, 'len', 3)}, ${fq(r.m, 'mass', 3)}`, 'middle');
+    for (let i = 0; i < N; i++) {
+      const a = -Math.PI / 2 + i * 2 * Math.PI / N, x = cx + (R + 9) * Math.cos(a), y = cy + (R + 9) * Math.sin(a), tx = -Math.sin(a), ty = Math.cos(a), w = 16;
+      s += `<line x1="${(x - tx * w).toFixed(1)}" y1="${(y - ty * w).toFixed(1)}" x2="${(x + tx * w).toFixed(1)}" y2="${(y + ty * w).toFixed(1)}" stroke="var(--accent)" stroke-width="5"/>`;
+      s += `<line x1="${(cx + R * Math.cos(a)).toFixed(1)}" y1="${(cy + R * Math.sin(a)).toFixed(1)}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--text)" stroke-width="2"/>`;
+    }
+    const a0 = -Math.PI / 2;
+    s += SK.txt(16, 42, v.kmode === 'blade' ? `blade ${fq(v.b, 'len', 3)} wide, ${fq(v.t, 'len', 2)} thick: bends radially` : 'flexure (stiffness given)');
+    return s + SK.txt(16, 22, `top view, ${N} flexures at the rim`) + SK.txt(16, H - 8, `lowest mode ${fq(r.lowest, 'hz', 4)}`);
   },
   vibration(W, H, v, r) {
     return sdofSketch(W, H, [SKV('m', v.m, 'mass'), SKV('k', v.k, 'stiff'), `ζ = ${nf(v.zeta, 3)}`], (cx, by, mw) => {
@@ -757,6 +773,35 @@ const CALCS = [
   method: ['Velocity criteria, rms in one-third octave bands: ISO workshop 800, office 400, residential 200, operating theatre 100 µm/s; VC-A 50, B 25, C 12.5, D 6.25, E 3.12, F 1.56, G 0.78 µm/s (Table 2.3)',
     'VC-A and VC-B: constant 256 and 128 µg from 4 to 8 Hz, so the velocity limit is a·g/(2πf) there (Fig. 2.10)', 'Displacement = v/(2πf); acceleration = 2πf·v (sinusoid in each band)'],
   notes: ['The curves assume the equipment sits on rigid, damped tables; amplification by table resonances is not included.', 'Below 8 Hz the ISO curves rise in the figure; this calculator does not judge ISO compliance there.'] },
+{ id: 'mfreq', group: 'Environment', title: 'Mirror natural frequencies', ref: 'Vol. 2 Sec. 1.7, Eqs. 1.16–1.24, Design Examples 1.3–1.4',
+  intro: 'Rigid-body frequencies of a mirror on N blade flexures (lateral, axial, rocking, twist) and its drumhead frequency from the self-weight sag.',
+  inputs: [{ h: 'Mirror (solid disc)' }, { mat: 'mm', label: 'Mirror material', cats: ['Mirror substrate', 'Metal'], map: { rho: 'rho' } },
+    { id: 'D', label: 'Diameter', q: 'len', def: 100 * mm }, { id: 'h', label: 'Thickness', q: 'len', def: 20 * mm }, { id: 'rho', label: 'Density', q: 'dens', def: 2700 },
+    { h: 'Flexures' }, { id: 'N', label: 'Number of flexures N', q: 'none', def: 3 },
+    { id: 'kmode', label: 'Stiffness from', type: 'select', def: 'blade', opts: [['blade', 'Blade dimensions (Eqs. 1.19–1.21)'], ['direct', 'Known stiffness per flexure']] },
+    { mat: 'fx', label: 'Flexure material', cats: METAL, map: { E: 'E' } }, { id: 'E', label: 'Young\'s modulus', q: 'mod', def: 110 * GPa, show: v => v.kmode === 'blade' },
+    { id: 'b', label: 'Blade width b', q: 'len', def: 10 * mm, show: v => v.kmode === 'blade' }, { id: 't', label: 'Blade thickness', q: 'len', def: 0.5 * mm, show: v => v.kmode === 'blade' },
+    { id: 'L', label: 'Blade length L', q: 'len', def: 20 * mm, show: v => v.kmode === 'blade' },
+    { id: 'kR0', label: 'Radial stiffness kR', q: 'stiff', def: 4.3e3, show: v => v.kmode === 'direct' }, { id: 'kT0', label: 'Tangential stiffness kT', q: 'stiff', def: 1.7e6, show: v => v.kmode === 'direct' },
+    { id: 'kA0', label: 'Axial stiffness kA', q: 'stiff', def: 2.8e7, show: v => v.kmode === 'direct' },
+    { h: 'Drumhead mode' }, { id: 'delta', label: 'Self-weight sag, p–v', q: 'slen', def: 0.27 * 633e-9, note: '0 = skip; Design Example 1.3: 0.27 wave at 633 nm' }],
+  example: { label: 'Design Example 1.4', vals: { D: 0.1, h: 0.02, rho: 2700, N: 3, kmode: 'blade', E: 110e9, b: 0.01, t: 0.0005, L: 0.02, delta: 0.27 * 633e-9 },
+    book: [['lateral', 393, 'hz'], ['axial', 2220, 'hz'], ['drumhead (Design Example 1.3)', 1206, 'hz']] },
+  compute: v => v.N >= 3 && v.D > 0 && v.h > 0 ? OMC.mirrorFreq({ ...v, N: Math.round(v.N) }) : { error: 'Use at least three flexures and a positive mirror size.' },
+  hero: r => ['Lowest natural frequency', r.lowest, 'hz'],
+  results: r => [['Lateral (X, Y), Eq. 1.22', r.fX, 'hz'], ['Axial (Z), Eq. 1.23', r.fZ, 'hz'], ['Rocking about X, Y', r.fRock, 'hz'], ['Twist about Z', r.fTwist, 'hz'],
+    ...(r.fDrum ? [['Drumhead, Eq. 1.16', r.fDrum, 'hz']] : []), ['Mirror mass', r.m, 'mass'], ['kR per flexure', r.kR, 'stiff'], ['kT per flexure', r.kT, 'stiff'], ['kA per flexure', r.kA, 'stiff'],
+    ['Total lateral stiffness N(kR + kT)/2', r.kX, 'stiff'], ['Total axial stiffness N·kA', r.kZ, 'stiff']],
+  flags: r => [r.fX < 100 ? ['The lateral mode is below 100 Hz: expect large response to launch or transport vibration.', false] : ['All rigid-body modes are above 100 Hz.', true],
+    ['Rocking uses the rigid-disc result (2N·kA/m with a thickness term). Eq. 1.24 as printed comes out 4 times higher' + (r.fRockBook ? ` (${fq(r.fRockBook, 'hz', 4)} here).` : '.'), true],
+    ['Rule of thumb (Sec. 1.7.1): 1 µm of self-weight sag means about 500 Hz drumhead frequency.', true]],
+  draw(W, H, v, r) {
+    const items = [['Lateral', r.fX], ['Axial', r.fZ], ['Rocking', r.fRock], ['Twist', r.fTwist], ...(r.fDrum ? [['Drumhead', r.fDrum]] : [])].map(([l, f]) => [l, f, f === r.lowest]);
+    return hbars(W, H, items, 'hz');
+  },
+  method: ['Blade flexure (long axis parallel to the optical axis): kR = Ebt³/4L³, kT = Eb³t/4L³, kA = Ebt/L (Eqs. 1.19–1.21)', 'kX = kY = N(kR + kT)/2, kZ = N·kA (Eqs. 1.17–1.18); f = (1/2π)√(k/m)',
+    'Rocking: kθ = N·kA·D²/8 over I = m(D²/16 + h²/12); twist: N·kT·D²/4 over mD²/8 (rigid disc, flexures at the rim)', 'Drumhead: fn = (1/2π)√(g/δ), δ the p–v self-weight sag (Eq. 1.16, Blevins)'],
+  notes: ['Eqs. 1.22–1.23 are written for N = 3 with m = ρπD²h/4; this calculator uses the mass directly, so any N works. Design Example 1.4 rounds kR + kT, giving 393 Hz against 392.9 Hz here.', 'Get the self-weight sag from the mirror sag or self-weight calculators.'] },
 { id: 'lens-weight', group: 'Lens mounting', title: 'Lens weight and centre of gravity', ref: 'Vol. 1 Sec. 4.3, Eqs. 4.1–4.9',
   intro: 'Volume, mass and axial CG of a singlet with spherical or flat surfaces, integrated exactly over the aperture.',
   inputs: [{ mat: 'mat', label: 'Lens material', cats: GLASS, map: { rho: 'rho' } }, { h: 'Geometry' },
@@ -1250,23 +1295,39 @@ const CALCS = [
   method: ['σ = (R·ΔP/(2t))·[cos θ·(1.6 + 2.44·sin θ·√(R/t)) − 1] (Eq. 6.3), unclamped edge', 'ΔP = P_ST − P∞ (Eq. 6.4); P_ST/P∞ = [((η+1)/2)·M²]^(η/(η−1))·[2ηM²/(η+1) − (η−1)/(η+1)]^(−1/(η−1)) (Eq. 6.5)', 'Launch: P = ρ·t·aG·g (Eq. 6.6)', 'Thickness solved for σ = SF/fs by bisection'],
   notes: ['Design Example 6.2 uses P_ST (1.475 MPa) where Eq. 6.4 gives ΔP = 1.405 MPa, and subtracts cos θ (0.866) instead of 1 in Eq. 6.3. With both slips it gives 5.475 mm; the equations as printed give 5.16 mm for the same 25 MPa.', 'Aerodynamic heating and rain or sand erosion usually matter as much as the pressure on a fast dome.'] },
 
-{ id: 'prism', group: 'Windows and prisms', title: 'Prism sizer', ref: 'Vol. 1 Sec. 7.3, 7.5; Eqs. 7.14–7.29, 7.48–7.52, 7.87–7.94',
-  intro: 'Dimensions, glass path, volume and mass of common prisms for a given aperture.',
-  inputs: [{ id: 'type', label: 'Prism type', type: 'select', def: 'right', opts: [['right', 'Right-angle'], ['cube', 'Beamsplitter cube'], ['rhomboid', 'Rhomboid'], ['porro', 'Porro'], ['penta', 'Penta'], ['dove', 'Dove']] },
+{ id: 'prism', group: 'Windows and prisms', title: 'Prism sizer', ref: 'Vol. 1 Sec. 7.3–7.6; Eqs. 7.14–7.110, 7.123–7.138; Design Examples 7.4–7.28',
+  intro: 'Dimensions, glass path, volume and mass of 22 prism types and erecting systems for a given aperture.',
+  inputs: [{ id: 'type', label: 'Prism type', type: 'select', def: 'right', opts: [['right', 'Right-angle'], ['cube', 'Beamsplitter cube'], ['rhomboid', 'Rhomboid'], ['porro', 'Porro'], ['abbeporro', 'Abbe–Porro'], ['penta', 'Penta'], ['dove', 'Dove'],
+      ...Object.entries(OMC.PRISMS2).map(([k, p]) => [k, p.n]), ['ddove', 'Double Dove'], ['axicon', 'Internally reflecting axicon']] },
     { mat: 'gl', label: 'Glass', cats: ['Optical glass (Schott)', 'IR & crystal optics'], map: { n: 'nd', rho: 'rho' } },
     { h: 'Size' }, { id: 'A', label: 'Aperture A', q: 'len', def: 38.1 * mm }, { id: 'B', label: 'Axis displacement B', q: 'len', def: 135 * mm, show: v => v.type === 'rhomboid' },
-    { id: 'D', label: 'Apex chamfer allowance D', q: 'len', def: 9.144 * mm, show: v => v.type === 'porro', note: 'book uses 0.24A' },
+    { id: 'D', label: 'Apex chamfer allowance D', q: 'len', def: 9.144 * mm, show: v => v.type === 'porro' || v.type === 'abbeporro', note: 'book uses 0.24A (Porro), 0.05A (Abbe–Porro)' },
+    { id: 'theta', label: 'Cone half-angle θ', q: 'ang', def: 60 * D2R, show: v => v.type === 'axicon', note: 'A is the output annulus diameter' },
     { h: 'Glass' }, { id: 'n', label: 'Refractive index nd', q: 'none', def: 1.517 }, { id: 'rho', label: 'Density', q: 'dens', def: 2510 }],
   example: { label: 'Design Example 7.4', vals: { type: 'right', A: 38.1 * mm, n: 1.517, rho: 2510 }, book: [['volume', 27.653e-6, 'vol'], ['mass', 0.069, 'mass']] },
-  compute: v => OMC.prism(v.type, v),
-  hero: r => ['Prism mass', r.m, 'mass'],
-  results: r => [['Glass path length tA', r.tA, 'len'], ['Volume', r.V, 'vol'], ['Equivalent air thickness tA/n', r.airEq, 'len'], ['Focus shift in a converging beam', r.shift, 'len'],
+  compute: v => ['right', 'cube', 'rhomboid', 'porro', 'penta', 'dove'].includes(v.type) ? OMC.prism(v.type, v) : OMC.prism2(v.type, v),
+  hero: r => r.m != null ? ['Prism mass', r.m, 'mass'] : ['Glass path length tA', r.tA, 'len'],
+  results: r => [['Glass path length tA', r.tA, 'len'], ...(r.V != null ? [['Volume', r.V, 'vol']] : []), ['Equivalent air thickness tA/n', r.airEq, 'len'], ['Focus shift in a converging beam', r.shift, 'len'],
     ...r.dims.map(d => [`${d[0]}${d[2] ? ' (' + d[2] + ')' : ''}`, d[1], 'len']),
     ...(r.fovTIR != null ? [['Critical angle', r.Ic, 'ang'], ['Max. field for TIR, in air (±)', r.fovTIR, 'ang']] : []), ...(r.delta != null ? [['Ray deviation inside δ', r.delta, 'ang']] : [])],
-  flags: (r, v) => v.type === 'right' && r.fovTIR < 3 * D2R ? [['Small TIR margin: coat the hypotenuse or use a higher-index glass.', false]] : [],
+  flags: (r, v) => [...(v.type === 'right' && r.fovTIR < 3 * D2R ? [['Small TIR margin: coat the hypotenuse or use a higher-index glass.', false]] : []),
+    ...(r.V == null ? [[`The book gives no volume for this prism (Design Example ${r.de}), so no mass is shown.`, true]] : []), ...(r.de ? [[`Dimensions follow Design Example ${r.de}; letters refer to its figure.`, true]] : []),
+    ...(['porroErect', 'abbePorroErect'].includes(v.type) ? [['Coefficients hold for the plate thickness D of the book\'s example only.', true]] : [])],
   draw(W, H, v, r) {
-    const A = 1, t = v.type; let P, ray;
-    if (t === 'right') { P = [[0, 0], [1, 0], [1, 1]]; ray = [[0.62, -0.45], [0.62, 0.62], [1.45, 0.62]]; }
+    const A = 1, t = v.type; let P, ray, extra = '';
+    if (!['right', 'cube', 'rhomboid', 'porro', 'abbeporro', 'penta', 'dove', 'amici', 'rpenta', 'ddove', 'cubecorner'].includes(t)) {
+      // unfolded tunnel diagram: the glass block a ray traverses, as in the book's figures
+      const L = r.tA / v.A, k = Math.min((W - 60) / L, (H - 110) / 1), x0 = (W - L * k) / 2, y0 = H / 2 - k / 2;
+      return `<rect x="${x0}" y="${y0}" width="${L * k}" height="${k}" fill="var(--glass)" stroke="var(--text)" stroke-width="2"/>` + `<line x1="${x0 - 24}" x2="${x0 + L * k + 24}" y1="${y0 + k / 2}" y2="${y0 + k / 2}" stroke="var(--accent)" stroke-width="2.5"/>`
+        + `<text x="${W / 2}" y="${y0 - 14}" text-anchor="middle">${esc(OMC.PRISMS2[t] ? OMC.PRISMS2[t].n : t === 'axicon' ? 'Axicon' : t)}: unfolded glass path (tunnel diagram)</text>`
+        + `<text x="${W / 2}" y="${y0 + k + 22}" text-anchor="middle">tA = ${esc(fq(r.tA, 'len', 4))} = ${nf(r.tA / v.A, 4)}·A</text><text x="${x0}" y="${H - 10}">A = ${esc(fq(v.A, 'len', 4))}</text>`;
+    }
+    if (t === 'amici') { P = [[0, 0], [1, 0], [1, 1]]; ray = [[0.62, -0.45], [0.62, 0.62], [1.45, 0.62]]; extra = 'roof'; }
+    else if (t === 'rpenta') { P = [[0, 0], [1, 0], [1.5, 1.207], [1.207, 1.5], [0, 1]]; ray = [[-0.4, 0.5], [1.207, 0.5], [0.5, 1.207], [0.5, -0.4]]; extra = 'proof'; }
+    else if (t === 'abbeporro') { const d = Math.min(0.9, v.D / v.A / 2); P = [[0, 0], [2, 0], [1 + d, 1 - d], [1 - d, 1 - d]]; ray = [[0.5, -0.4], [0.5, 0.5], [1.5, 0.5], [1.5, -0.4]]; }
+    else if (t === 'ddove') { const B = r.dims[1][1] / v.A * 2, h = 0.55; P = [[0, 0], [h, -h], [B - h, -h], [B, 0], [B - h, h], [h, h]]; ray = [[-0.45, 0.25], [-0.05, 0.25]]; extra = 'cement'; }
+    else if (t === 'cubecorner') { P = Array.from({ length: 6 }, (_, i) => [Math.cos(i * Math.PI / 3), Math.sin(i * Math.PI / 3)]); ray = [[0.35, 0.2], [-0.35, -0.2]]; extra = 'corner'; }
+    else if (t === 'right') { P = [[0, 0], [1, 0], [1, 1]]; ray = [[0.62, -0.45], [0.62, 0.62], [1.45, 0.62]]; }
     else if (t === 'cube') { P = [[0, 0], [1, 0], [1, 1], [0, 1]]; ray = [[-0.4, 0.5], [0.5, 0.5], [0.5, 1.4]]; }
     else if (t === 'rhomboid') { const b = v.B / v.A; P = [[0, 0], [b, 0], [b + 1, 1], [1, 1]]; ray = [[0.5, -0.4], [0.5, 0.5], [b + 0.5, 0.5], [b + 0.5, 1.4]]; }
     else if (t === 'porro') { const d = Math.min(0.9, v.D / v.A / 2); P = [[0, 0], [2, 0], [1 + d, 1 - d], [1 - d, 1 - d]]; ray = [[0.5, -0.4], [0.5, 0.5], [1.5, 0.5], [1.5, -0.4]]; }
@@ -1276,10 +1337,14 @@ const CALCS = [
     const [xa, xb2, ya, yb2] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
     const k = Math.min((W - 60) / (xb2 - xa), (H - 60) / (yb2 - ya)), ox = (W - (xb2 - xa) * k) / 2 - xa * k, oy = (H + (yb2 - ya) * k) / 2 + ya * k;
     const X = x => ox + x * k, Y = y => oy - y * k;
-    return `<path d="${path(P, X, Y)}Z" fill="var(--glass)" stroke="var(--text)" stroke-width="2"/>${t === 'cube' ? `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="var(--text)" stroke-dasharray="5 4"/>` : ''}<path d="${path(ray, X, Y)}" fill="none" stroke="var(--accent)" stroke-width="2.5"/><text x="${X(xa) + 4}" y="${H - 10}">A = ${esc(fq(v.A, 'len', 4))}</text>`;
+    return `<path d="${path(P, X, Y)}Z" fill="var(--glass)" stroke="var(--text)" stroke-width="2"/>${t === 'cube' ? `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="var(--text)" stroke-dasharray="5 4"/>` : ''}<path d="${path(ray, X, Y)}" fill="none" stroke="var(--accent)" stroke-width="2.5"/><text x="${X(xa) + 4}" y="${H - 10}">A = ${esc(fq(v.A, 'len', 4))}</text>`
+      + (extra === 'roof' ? `<line x1="${X(0.2)}" y1="${Y(0.1)}" x2="${X(0.9)}" y2="${Y(0.8)}" stroke="var(--text)" stroke-dasharray="5 4"/><text x="${X(0.3)}" y="${Y(0.55)}" text-anchor="end">90° roof (hypotenuse)</text>` : '')
+      + (extra === 'proof' ? `<line x1="${X(1.207)}" y1="${Y(1.5)}" x2="${X(0)}" y2="${Y(1)}" stroke="var(--text)" stroke-width="5" stroke-opacity="0.35"/><text x="${X(0.55)}" y="${Y(1.35) - 6}" text-anchor="middle">roof face</text>` : '')
+      + (extra === 'cement' ? `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(r.dims[1][1] / v.A * 2)}" y2="${Y(0)}" stroke="var(--text)" stroke-dasharray="5 4"/><text x="${X(0.6)}" y="${Y(0) + 16}">cemented</text><text x="${X(r.dims[1][1] / v.A)}" y="${Y(0.55) - 10}" text-anchor="middle">two Dove prisms; the beam fills both halves</text>` : '')
+      + (extra === 'corner' ? [0, 2, 4].map(i => `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(Math.cos(i * Math.PI / 3))}" y2="${Y(Math.sin(i * Math.PI / 3))}" stroke="var(--text)" stroke-width="1.5"/>`).join('') + `<text x="${X(0)}" y="${Y(-1) + 22}" text-anchor="middle">front view: three mutually perpendicular faces</text>` : '');
   },
-  method: ['Right-angle: V = 0.5A³; TIR edge ray I1 = asin[n·sin(45° − asin(1/n))] (Eqs. 7.14–7.19)', 'Cube V = A³ (7.20); rhomboid V = A³ + A²(B − A) (7.25); Porro V = A³ + A²D (7.29); penta V = 1.5A³ (7.52)', 'Dove (θ = I = 45°, a = 0.05A): δ = 45° − asin(sin45°/n), tA = (A + 2a)/sin δ (Eqs. 7.87–7.94)', 'Mass = V·ρ (7.19); air-equivalent thickness tA/n; focus shift tA(n − 1)/n'],
-  notes: ['Dimensions are to sharp corners. The Dove path length differs from Design Example 7.20 by 0.2% (book rounding).', 'Roof prisms, erecting systems and the rest of the 25 book types are not covered yet.'] },
+  method: ['Right-angle: V = 0.5A³; TIR edge ray I1 = asin[n·sin(45° − asin(1/n))] (Eqs. 7.14–7.19)', 'Cube V = A³ (7.20); rhomboid V = A³ + A²(B − A) (7.25); Porro V = A³ + A²D (7.29); penta V = 1.5A³ (7.52)', 'Dove (θ = I = 45°, a = 0.05A): δ = 45° − asin(sin45°/n), tA = (A + 2a)/sin δ (Eqs. 7.87–7.94)', 'Other types: dimensions and V as multiples of A from Design Examples 7.8–7.28 (Eqs. 7.30–7.110); Double Dove Eqs. 7.95–7.98; axicon Eqs. 7.123–7.132', 'Mass = V·ρ (7.19); air-equivalent thickness tA/n; focus shift tA(n − 1)/n'],
+  notes: ['Dimensions are to sharp corners. The Dove path length differs from Design Example 7.20 by 0.2% (book rounding).', 'Book slips: Design Example 7.16 prints tA = 162.918 mm where 4.801A gives 182.918 mm; Design Example 7.19 (Leman) says A = 20 mm but its values are for 38.1 mm.', 'The delta prism has its own calculator. Amici/penta and right-angle/roof-penta erecting systems are sums of their two prisms.'] },
 
 { id: 'porro', group: 'Windows and prisms', title: 'Porro prism TIR field', ref: 'Vol. 1 Eqs. 7.1, 7.11–7.12, Design Example 7.3',
   intro: 'Largest field a telescope can pass through unsilvered Porro prisms in its converging beam before the edge rays stop reflecting totally.',
@@ -1680,7 +1745,7 @@ const CALCS = [
     return s + `<text x="${cx + r.RE * k * 0.72}" y="${cy + r.RE * k * 0.72 + 14}">R_E</text>`;
   },
   method: ['R_E = (√3/6)·D splits the face into a centre disk of one third and an annulus of two thirds of the weight (Eq. 4.12)', 'R_I = (√3/12)·D, R_O = (√6/6)·D (Eqs. 4.13–4.14); pivots at R_S = 0.304·D (Eq. 4.15)', 'Each plate pivots at the centroid of its three points, so the outer points sit at ±acos((3R_S − R_I)/(2R_O)) about the plate axis', 'Load per point = W/9; three-point optimum 0.645·R for a solid disk (Sec. 4.5.1)'],
-  notes: ['The angle of the outer points is not stated in the book; it follows from putting each pivot at the centroid of its plate, and matches Fig. 4.17a.', 'For deflection under this support use Number of support points with N = 9.'] },
+  notes: ['The angle of the outer points is not stated in the book; it follows from putting each pivot at the centroid of its plate, and matches Fig. 4.17a.', 'For deflection under this support use Number of support points with N = 9.', 'Three- and six-point supports (Table 4.3) are in Optimum support radius. Hindle\'s 18-point version (Fig. 4.17b: two plates on each of three bars, pivots near R_E) is described without equations, so it is not calculated here.'] },
 
 { id: 'lwmirror', group: 'Large mirrors', title: 'Lightweight mirror', ref: 'Vol. 2 Eqs. 2.6–2.26, 2.45–2.61, Tables 2.3, 2.7, Design Examples 2.2–2.3',
   intro: 'Weight, stiffness, self-weight sag on N points and polishing quilting of an open-back or sandwich mirror with a cellular core.',
@@ -1958,8 +2023,8 @@ const CALCS = [
   intro: 'Focus shift of a thin lens or doublet in a barrel over temperature, and the two-material spacer lengths that cancel it.',
   inputs: [{ id: 'type', label: 'Lens', type: 'select', def: 'single', opts: [['single', 'Thin singlet'], ['doublet', 'Thin doublet']] },
     { h: 'Optics' }, { id: 'f1', label: 'Focal length (element 1)', q: 'len', def: 100 * mm }, { id: 'f2', label: 'Focal length, element 2', q: 'len', def: -150 * mm, show: v => v.type === 'doublet' },
-    { id: 'd', label: 'Element separation', q: 'len', def: 0.05 * mm, show: v => v.type === 'doublet' }, { id: 'dG1', label: 'Thermal defocus coefficient δ_G', q: 'cte', def: 4.33 * ppm, note: 'Vol. 1 Table 3.12' },
-    { id: 'dG2', label: 'δ_G, element 2', q: 'cte', def: -3.33 * ppm, show: v => v.type === 'doublet' },
+    { id: 'd', label: 'Element separation', q: 'len', def: 0.05 * mm, show: v => v.type === 'doublet' }, { mat: 'g1', src: 'dg', label: 'Glass (Vol. 1 Table 3.11)', map: { dG1: 'dG' }, fc: { dG: 1e-6 } }, { id: 'dG1', label: 'Thermal defocus coefficient δ_G', q: 'cte', def: 4.33 * ppm, note: 'N-BK7: −4.33' },
+    { mat: 'g2', src: 'dg', label: 'Glass, element 2', map: { dG2: 'dG' }, fc: { dG: 1e-6 } }, { id: 'dG2', label: 'δ_G, element 2', q: 'cte', def: -3.33 * ppm, show: v => v.type === 'doublet' },
     { h: 'Barrel and temperature' }, { mat: 'm0', label: 'Barrel material', cats: METAL, map: { aM: 'a' } }, { id: 'aM', label: 'Barrel CTE', q: 'cte', def: 23.6 * ppm }, { id: 'dT', label: 'Temperature change', q: 'dtemp', def: 40 },
     { h: 'Two-material athermal mount' }, { mat: 'm1', label: 'Material 1', cats: METAL, map: { a1: 'a' } }, { mat: 'm2', label: 'Material 2', cats: METAL, map: { a2: 'a' } },
     { id: 'a1', label: 'CTE material 1', q: 'cte', def: 1.26 * ppm }, { id: 'a2', label: 'CTE material 2', q: 'cte', def: 23.6 * ppm }],
@@ -2186,7 +2251,7 @@ function refreshFields(c) {
 let cur = null, figObs = null;
 function update(c) {
   const v = vals(c);
-  for (const i of c.inputs) if (i.show) document.querySelector(`[data-row="${i.id}"]`).hidden = !i.show(v);
+  for (const i of c.inputs) if (i.show && i.id) { const row = document.querySelector(`[data-row="${i.id}"]`); if (row) row.hidden = !i.show(v); }
   let r;
   try { r = c.compute(v); } catch (e) { r = { error: 'Check the inputs: ' + e.message }; }
   const hero = document.getElementById('hero'), res = document.getElementById('res'), fl = document.getElementById('flags');

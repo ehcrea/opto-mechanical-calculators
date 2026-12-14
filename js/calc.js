@@ -865,6 +865,63 @@ function counterweight({ L, R, t, E, rho, mTip, a, c, el }) {
   return { I, q, tip: tip * g, F: F * g, F0: F, mc, resid, prof, mTube, Mpivot: G0 * g * (mTube * L / 2 + mTip * L - mc * c) };
 }
 
+/* B2. Natural frequencies of a mirror on N blade flexures (Vol. 2 Sec. 1.7, Eqs. 1.16-1.23, Design Examples 1.3-1.4).
+   Blade: modulus E, width b, thickness t, length L; compliant radially, long axis parallel to the optical axis. Mirror: disc D x h.
+   Rocking uses the rigid-disc result 2N·kA/m with the thickness term (derived; Eq. 1.24 as printed is 4x larger). */
+function mirrorFreq({ D, h, rho, N, E, b, t, L, delta, kmode, kR0, kT0, kA0 }) {
+  const kR = kmode === 'direct' ? kR0 : E * b * t ** 3 / (4 * L ** 3);          // Eq. 1.19
+  const kT = kmode === 'direct' ? kT0 : E * b ** 3 * t / (4 * L ** 3);          // Eq. 1.20
+  const kA = kmode === 'direct' ? kA0 : E * b * t / L;                          // Eq. 1.21
+  const m = rho * Math.PI * D * D / 4 * h, kX = N * (kR + kT) / 2, kZ = N * kA;  // Eqs. 1.17-1.18
+  const w = k => Math.sqrt(k / m) / (2 * Math.PI);
+  const Ixx = m * (D * D / 16 + h * h / 12), Izz = m * D * D / 8;
+  const fX = w(kX), fZ = w(kZ);                                                 // Eqs. 1.22-1.23 for any N
+  const fRock = Math.sqrt(kA * N * D * D / 8 / Ixx) / (2 * Math.PI), fTwist = Math.sqrt(kT * N * D * D / 4 / Izz) / (2 * Math.PI);
+  const fDrum = delta > 0 ? Math.sqrt(G0 / delta) / (2 * Math.PI) : null;       // Eq. 1.16
+  return { kR, kT, kA, kX, kZ, m, fX, fZ, fRock, fTwist, fDrum, fRockBook: N === 3 ? 4 / (Math.PI * D) * Math.sqrt(6 / Math.PI * kA / (rho * h)) : null,
+    lowest: Math.min(fX, fZ, fRock, fTwist, ...(fDrum ? [fDrum] : [])) };
+}
+
+/* H3 (cont.). More prism types: dimensions as multiples of A from Vol. 1 Design Examples 7.8-7.28. V in units of A^3 (null: book gives none). */
+const PRISMS2 = {
+  amici: { n: 'Amici (roof right-angle)', de: '7.9', tA: 1.708, V: 0.888, d: [['a', 0.354], ['B', 1.414], ['C', 0.854], ['D', 1.354], ['E', 1.440]] },
+  fa1: { n: 'Frankford Arsenal No. 1 (115°)', de: '7.10', tA: 1.570, V: null, d: [['a', 0.707], ['b', 0.732], ['B', 1.186], ['C', 0.931], ['D', 0.461], ['E', 1.104]] },
+  fa2: { n: 'Frankford Arsenal No. 2 (60°)', de: '7.11', tA: 2.269, V: null, d: [['a', 0.155], ['b', 0.268], ['c', 0.707], ['B', 1.464]] },
+  rpenta: { n: 'Roof penta', de: '7.13', tA: 4.223, V: 1.795, d: [['a', 0.237], ['b', 0.414], ['B', 0.414], ['C', 1.082], ['D', 1.651], ['E', 2.986], ['F', 1.874], ['G', 1.621]] },
+  bauern: { n: '45° Bauernfeind (half penta)', de: '7.14', tA: 1.707, V: 0.750, d: [['B', 1.082], ['C', 1.707], ['D', 2.414]] },
+  porroErect: { n: 'Porro erecting system (D = 0.1A)', de: '7.15', tA: 4.600, V: 2.200, d: [['D', 0.100], ['a', 0.100], ['B', 1.556]] },
+  abbePorroErect: { n: 'Abbe–Porro erecting system (D = 0.2A)', de: '7.16', tA: 4.801, V: 3.283, d: [['D', 0.200], ['a', 0.100], ['b', 0.358], ['S', 0.050], ['B', 1.251]] },
+  abbeKoenig: { n: 'Abbe–Koenig (roof)', de: '7.17', tA: 5.196, V: 3.719, d: [['a', 0.707], ['b', 0.577], ['c', 0.500], ['B', 1.414], ['C', 1.309], ['L', 3.464]] },
+  schmidt: { n: 'Roof Schmidt', de: '7.18', tA: 3.045, V: null, d: [['a', 0.100], ['b', 0.185], ['c', 0.131], ['B', 1.468], ['C', 1.082], ['D', 1.527]] },
+  leman: { n: 'Leman', de: '7.19', tA: 5.196, V: null, d: [['a', 0.707], ['b', 0.577], ['B', 1.310]] },
+  reversion: { n: 'Reversion', de: '7.22', tA: 5.196, V: 4.196, d: [['a', 0.518], ['b', 0.634], ['B', 1.414], ['C', 1.464], ['D', 0.867], ['E', 1.268], ['F', 3.268], ['L', 3.464]] },
+  pechan: { n: 'Pechan', de: '7.23', tA: 4.621, V: 1.801, d: [['a', 0.207], ['B', 1.082], ['C', 1.207], ['D', 1.707]] },
+  cubecorner: { n: 'Cube corner', de: '7.28', tA: 1.414, V: null, d: [['B', 1.500], ['C', 1.732], ['D', 0.707], ['E', 0.866], ['F', 1.225]] } };
+function prism2(type, { A, n, rho, D, theta }) {
+  const out = { dims: [], tA: 0, V: null };
+  const d = (k, v, note) => out.dims.push([k, v, note]);
+  const P = PRISMS2[type];
+  if (P) { out.tA = P.tA * A; P.d.forEach(([k, c]) => d(k, c * A, '')); out.V = P.V != null ? P.V * A ** 3 : null; out.de = P.de; }
+  else if (type === 'abbeporro') {                                  // DE 7.8: same equations as the Porro prism
+    out.tA = 2 * A + D; d('B', 2 * A + D, ''); d('C', Math.SQRT2 * A, 'reflecting face'); d('D', D, 'chamfer allowance'); out.V = A ** 3 + A * A * D; out.de = '7.8';
+  } else if (type === 'ddove') {                                    // DE 7.21, Eqs. 7.95-7.98 (θ = I = 45°, a = 0.05A)
+    const th = 45 * D2R, a = 0.05 * A, del = 45 * D2R - Math.asin(Math.sin(45 * D2R) / n);
+    out.tA = 2 * (A / 4) / Math.sin(del);
+    const B = (A + 2 * a) * (1 / Math.tan(del) + 1 / Math.tan(th)) / 2;
+    d('a', a, 'edge land'); d('B', B, 'length'); d('C', (A / 2 + a) / Math.cos(th), ''); d('D', B - (A + 2 * a), '');
+    out.V = A * B * (A + 2 * a) - 2 * A * (A / 2 + a) ** 2; out.delta = del; out.de = '7.21';
+  } else if (type === 'axicon') {                                   // DE 7.27, Eqs. 7.123-7.132; A = output annulus OD
+    const I1 = Math.PI / 2 - theta, del = I1 - Math.asin(Math.sin(I1) / n), a = 0.1 * A, Dd = A + 2 * a, r = Dd / 2;
+    const d1 = (A / 2 + a) / Math.tan(theta), dd = A / 4 * (1 / Math.tan(theta) + 1 / Math.tan(del)), d2 = dd - d1;
+    out.tA = A / (2 * Math.sin(del));
+    d('a', a, 'rim'); d('D', Dd, 'outside diameter'); d('d1', d1, 'cone height'); d('d', dd, 'overall length'); d('d2', d2, 'cylinder length'); d('C', 2 * dd * Math.tan(del), '');
+    out.V = Math.PI * r * r * (d1 / 3 + d2); out.delta = del; out.de = '7.27';
+  }
+  out.m = out.V != null ? out.V * rho : null;
+  out.airEq = out.tA / n; out.shift = out.tA * (n - 1) / n;
+  return out;
+}
+
 const OMC = { G0, D2R, sag, lensMass, lensPreload, retainer, elastomer, elastomerDecenter, contactStress, radialThermal,
   preloadK3, weibull, weibullStress, windowCalc, pressureFromAccel, pressureFromMach, plateShift, prism, bond, bondAccel, miles, merit,
   flange, clips, straddle, resilientPad, spacer, padStress, offsetBend, fracture, selfWeight, selfWeightThickness, porroField,
@@ -873,5 +930,6 @@ const OMC = { G0, D2R, sag, lensMass, lensPreload, retainer, elastomer, elastome
   fatigue, nFromCTE, besselI, bondStress, thermStack, pitotRatio, domeStress, domeThickness, dome, shock, schwesingerCK, vukCK, hSupport, hindle,
   handling, ballJoint, ballRadius, serrDefl, serrurier, airyN, airyEnd, periscope, fresnel, fresnelOblique, arCoat, wedge,
   diopter, birefringence, deltaPrism, MASSFITS, massFit, pearson, fnSag, scaleSag, mirrorScaling, obliqueFlat, dlMirror, metalMirror,
-  HARDSCALES, hardness, hardToY, yToHard, VCCURVES, vcLimit, vcCheck, prismPass, anamorphic, DOFELEMENTS, dofCount, airIndex, counterweight };
+  HARDSCALES, hardness, hardToY, yToHard, VCCURVES, vcLimit, vcCheck, prismPass, anamorphic, DOFELEMENTS, dofCount, airIndex, counterweight,
+  mirrorFreq, PRISMS2, prism2 };
 if (typeof module !== 'undefined') module.exports = OMC;

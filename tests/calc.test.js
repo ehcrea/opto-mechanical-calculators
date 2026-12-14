@@ -463,6 +463,28 @@ check('V1 Fig 3.22', 'round trip Knoop 500 → Mohs → Knoop', C.hardness('mohs
 r = C.counterweight({ L: 2, R: 0.1, t: 0.003, E: 70e9, rho: 2700, mTip: 20, a: 2, c: 0.5, el: 0 });
 check('V2 Sec 7.8', 'force at the tip that nulls the droop (N)', r.F, 3 / 8 * r.q * 2 + 20 * C.G0, 1e-9);
 
+// V2 Design Examples 1.3-1.4: mirror natural frequencies
+r = C.mirrorFreq({ D: 0.1, h: 0.02, rho: 2700, N: 3, E: 110e9, b: 0.01, t: 0.0005, L: 0.02, delta: 0.27 * 633e-9 });
+check('V2 DE 1.3', 'drumhead frequency (Hz)', r.fDrum, 1206, 0.002);
+check('V2 DE 1.4', 'mirror mass (kg)', r.m, 0.424, 0.002);
+check('V2 DE 1.4', 'kR (N/m)', r.kR, 4.3e3, 0.01);
+check('V2 DE 1.4', 'kT (N/m)', r.kT, 1.7e6, 0.02);
+check('V2 DE 1.4', 'kA (N/m)', r.kA, 2.8e7, 0.02);
+check('V2 DE 1.4', 'lateral frequency (Hz)', r.fX, 393, 0.005);
+check('V2 DE 1.4', 'axial frequency (Hz)', r.fZ, 2220, 0.005);
+check('V2 Eq 1.24', 'rocking/axial = √2 for a thin disc (h → 0)', C.mirrorFreq({ D: 0.1, h: 1e-6, rho: 2700, N: 3, E: 110e9, b: 0.01, t: 0.0005, L: 0.02 }).fRock / C.mirrorFreq({ D: 0.1, h: 1e-6, rho: 2700, N: 3, E: 110e9, b: 0.01, t: 0.0005, L: 0.02 }).fZ, Math.SQRT2, 1e-9);
+
+// V1 Design Examples 7.8-7.28: more prism types, A = 38.1 mm, n = 1.517
+{ const mm = 1e-3, A = 38.1 * mm, P = (t, o = {}) => C.prism2(t, { A, n: 1.517, rho: 2510, D: 0.05 * A, theta: Math.PI / 3, ...o });
+  for (const [t, de, tA, V] of [['abbeporro', '7.8', 78.105, 58.071], ['amici', '7.9', 65.075, 49.112], ['fa1', '7.10', 59.817], ['fa2', '7.11', 86.449], ['rpenta', '7.13', 160.896, 99.275],
+    ['bauern', '7.14', 65.040, 41.480], ['porroErect', '7.15', 175.260, 121.674], ['abbePorroErect', '7.16', 182.918, 181.571], ['abbeKoenig', '7.17', 197.968, 205.684], ['schmidt', '7.18', 116.015],
+    ['leman', '7.19', 197.968], ['ddove', '7.21', 64.359, 107.979], ['reversion', '7.22', 197.968, 232.065], ['pechan', '7.23', 176.060, 99.552], ['axicon', '7.27', 102.079, 76.917], ['cubecorner', '7.28', 53.873]]) {
+    const q = P(t);
+    check('V1 DE ' + de, `${t} glass path tA (mm)`, q.tA / mm, tA, 0.002);
+    if (V) check('V1 DE ' + de, `${t} volume (cm³)`, q.V * 1e6, V, 0.002);
+  }
+}
+
 console.log(rows.join('\n'));
 console.log(`\n${pass} passed, ${fail} failed`);
 if (typeof process !== 'undefined') process.exitCode = fail ? 1 : 0;
