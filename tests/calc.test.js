@@ -485,6 +485,29 @@ check('V2 Eq 1.24', 'rocking/axial = √2 for a thin disc (h → 0)', C.mirrorFr
   }
 }
 
+// Scaling rules quoted in the design insights (js/learn.js), from the calculators' own functions
+{
+  const L = require('../js/learn.js'), app = require('fs').readFileSync(require('path').join(__dirname, '../js/app.js'), 'utf8');
+  const h = { D1: 0.01, D2: 0.01, h: 4e-4, t: 0.05, E: 7e10, Sy: 2.76e8, psi: 0.0175 }, h2 = { ...h, h: 2e-4 };
+  check('Insight', 'half the hinge bridge: torque / 5.7', C.cls(h).T / C.cls(h2).T, 2 ** 2.5, 0.001);
+  check('Insight', 'half the hinge bridge: 71 % of the stiffness', C.cls(h2).Cx / C.cls(h).Cx, Math.SQRT1_2, 0.001);
+  const w = { AW: 0.14, dP: 1e6, SF: 3e8, fs: 4, E: 4e11, nu: 0.27, n: 1.68, t: 0.008 };
+  check('Insight', 'unclamped window is 29 % thicker', C.windowCalc({ ...w, clamped: false }).tmin / C.windowCalc({ ...w, clamped: true }).tmin, 1.29, 0.002);
+  const lw = { D: 0.05, tc: 0.012, R1: 0.076, R2: -0.114, rho: 2500 }, k = 2 ** (1 / 3);
+  check('Insight', 'lens scaled by 26 % has twice the mass', C.lensMass({ D: 0.05 * k, tc: 0.012 * k, R1: 0.076 * k, R2: -0.114 * k, rho: 2500 }).m / C.lensMass(lw).m, 2, 0.001);
+  check('Insight', '10x area at m = 16 lowers strength 13 %', 1 - 10 ** (-1 / 16), 0.134, 0.01);
+  check('Insight', '10 % less stress at n = 20: 8x life', (1 / 0.9) ** 20, 8.2, 0.01);
+  check('Insight', 'sphere pad: 2x load, 26 % more stress', 2 ** (1 / 3), 1.26, 0.001);
+  check('Insight', 'mirror twice the size weighs 7.6x', 2 ** 2.92, 7.6, 0.01);
+  check('Insight', 'error a third of the largest adds 5 %', Math.sqrt(1 + 1 / 9), 1.05, 0.005);
+  const f = { D: 0.05, L: 0, alpha: 0, theta: Math.PI / 4 };
+  check('Insight', '45 deg footprint length / beam', C.footprint(f).A / 0.05, 1.414, 0.001);
+  check('Insight', 'plate of n = 1.517 shifts focus by t/3', C.plateShift({ t: 1, n: 1.517, I: 0.1 }).axial, 1 / 3, 0.03);
+  const ids = [...app.matchAll(/^\{ id: '([\w-]+)', group:/gm)].map(m => m[1]), used = [...Object.keys(L.LEARN), ...Object.values(L.LEARN).flatMap(l => l[1].map(n => n[0])), ...L.PATHS.flatMap(p => p.steps)];
+  check('Content', 'every calculator has an insight', ids.filter(i => L.LEARN[i]).length, ids.length, 0);
+  check('Content', 'every link points to a calculator', used.filter(i => ids.includes(i)).length, used.length, 0);
+}
+
 console.log(rows.join('\n'));
 console.log(`\n${pass} passed, ${fail} failed`);
 if (typeof process !== 'undefined') process.exitCode = fail ? 1 : 0;

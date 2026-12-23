@@ -2,11 +2,18 @@
 
 **Live:** https://ehcrea.github.io/opto-mechanical-calculators/
 
-**Status:** v0.8: 63 calculators and a materials library, checked against the books' design examples. v0.8 adds mirror natural frequencies, extends the prism sizer from 6 to 22 types, and lets the thermal defocus calculator take δG for 208 glasses, crystals, plastics and liquids from Vol. 1 Table 3.11. v0.7 added hardness scale conversion, vibration criteria (VC curves), the anamorphic prism pair, a constraint counter, the refractive index of air and counterweight compensation. v0.6 added the eyepiece dioptre adjustment, stress birefringence, the delta prism, a heated fold mirror, metal mirror sag with diamond-turning tolerances, mirror mass scaling laws and the largest diffraction-limited mirror. v0.5 added a labelled construction sketch, drawn live from the inputs, to every calculator, and real-world examples with sources (VLT, Gemini North, Subaru, Keck, a Thorlabs lens, NASA GEVS).
+**Status:** v0.9: 63 calculators and a materials library, checked against the books' design examples. v0.9 adds an overview page with search and guided design paths, a design insight on every calculator and a live sensitivity chart on most, 16 animated figures driven by the inputs, and value readout on the charts. v0.8 added mirror natural frequencies, extended the prism sizer from 6 to 22 types, and let the thermal defocus calculator take δG for 208 glasses, crystals, plastics and liquids from Vol. 1 Table 3.11. v0.7 added hardness scale conversion, vibration criteria (VC curves), the anamorphic prism pair, a constraint counter, the refractive index of air and counterweight compensation. v0.6 added the eyepiece dioptre adjustment, stress birefringence, the delta prism, a heated fold mirror, metal mirror sag with diamond-turning tolerances, mirror mass scaling laws and the largest diffraction-limited mirror. v0.5 added a labelled construction sketch, drawn live from the inputs, to every calculator, and real-world examples with sources (VLT, Gemini North, Subaru, Keck, a Thorlabs lens, NASA GEVS).
 
 Browser-based design calculators for opto-mechanical engineering: lens mounting, interface stress, glass fracture, windows, prisms, mirrors and their supports, lightweight mirrors, flexures, lens barrels, athermal mounts, adhesive bonds and random vibration, with a built-in materials library. The equations follow P. R. Yoder Jr. and D. Vukobratovich, *Opto-Mechanical Systems Design*, 4th ed., Vols. 1 and 2 (CRC Press, 2015). Each calculator cites the equation numbers it uses; references without a volume are to Vol. 1.
 
 SI and US units, light and dark themes, printable, installable as an app that works offline, and every calculation can be shared as a link.
+
+## Learning from it
+
+- **Guided paths** order the calculators by design task, such as mounting a lens or supporting a large mirror (`js/learn.js`).
+- **Design insight**: one short rule of thumb per calculator, written for this site. The tests check the main scaling factors quoted.
+- **What moves the answer**: the main result recalculated with each input 10 % larger, from the current values.
+- **Motion figures** (`js/motion.js`) for vibration, shock, mirror modes, windows, tilted plates, Risley wedges, beam footprints, Porro prisms, radial and axial thermal fit, thermal defocus, barrels, Serrurier trusses, counterweights, hinges and leaf springs. They follow the inputs, state what is exaggerated, can be paused, and start paused when the system asks for reduced motion.
 
 ## Calculators
 
@@ -85,12 +92,14 @@ SI and US units, light and dark themes, printable, installable as an app that wo
 node tests/calc.test.js
 ```
 
-264 checks pass. The largest differences are 4.2% and 4.0% in DE 11.13 and 11.14, where the book has arithmetic slips (listed below), and 3.2% in DE 9.5, where the book uses 5m + 2; all others are within 2.5% (the book's own rounding). Where the book gives no worked example (static fatigue, Hindle radii, Airy points, birefringence, mass scaling, air index, constraint counts), the tests check the equations against the book's tables and limits. Every calculator in the page also has a button that loads its book example.
+277 checks pass, 13 of them on the design insights and links. The largest differences are 4.2% and 4.0% in DE 11.13 and 11.14, where the book has arithmetic slips (listed below), and 3.2% in DE 9.5, where the book uses 5m + 2; all others are within 2.5% (the book's own rounding). Where the book gives no worked example (static fatigue, Hindle radii, Airy points, birefringence, mass scaling, air index, constraint counts), the tests check the equations against the book's tables and limits. Every calculator in the page also has a button that loads its book example.
 
 ## Files
 
 - `index.html`: page, About and Help
 - `css/style.css`: styles (the shared ehcrea tool theme, light and dark)
+- `js/learn.js`: design insights, next steps and guided paths
+- `js/motion.js`: animated figures
 - `js/app.js`: user interface, units, charts, share links
 - `js/calc.js`: calculation functions in SI units (also usable from Node)
 - `js/data.js`: materials, adhesives, elastomers and Weibull parameters

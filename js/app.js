@@ -61,6 +61,7 @@ function niceTicks(a, b, n = 5) {
   for (let t = Math.ceil(a / st) * st; t <= b + st * 1e-9; t += st) out.push(+t.toPrecision(10));
   return out;
 }
+let LF = null;                                     // last chart drawn: scales and curves, for the readout
 function frame(W, H, o) {
   const M = { l: 62, r: 18, t: 16, b: 42 };
   const lx = v => o.logx ? Math.log10(v) : v, ly = v => o.logy ? Math.log10(v) : v;
@@ -77,9 +78,10 @@ function frame(W, H, o) {
   s += `<line x1="${M.l}" x2="${W - M.r}" y1="${H - M.b}" y2="${H - M.b}" stroke="var(--text)"/><line x1="${M.l}" x2="${M.l}" y1="${M.t}" y2="${H - M.b}" stroke="var(--text)"/>`;
   s += `<text x="${(M.l + W - M.r) / 2}" y="${H - 6}" text-anchor="middle">${esc(o.xl)}</text>`;
   s += `<text transform="translate(14 ${(M.t + H - M.b) / 2}) rotate(-90)" text-anchor="middle">${esc(o.yl)}</text>`;
+  LF = { X, Y, M, W, H, xl: o.xl, yl: o.yl, inv: px => { const q = x0 + (px - M.l) / (W - M.l - M.r) * (x1 - x0); return o.logx ? 10 ** q : q; }, ser: [] };
   return { X, Y, s, M };
 }
-const path = (pts, X, Y) => 'M' + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('L');
+const path = (pts, X, Y) => { if (LF && LF.X === X && pts.length > 2) LF.ser.push(pts); return 'M' + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('L'); };
 function hbars(W, H, items, unitq, limit) {
   // Narrow figures (phones): label above each bar instead of to its left.
   const narrow = W < 460;
@@ -157,8 +159,6 @@ SRC.kic = () => KICS;
 const DGTABLE = [["BAF3",-4.09,11.51],["BAF4",-4.04,11.76],["BAF5",-2.74,11.26],["BAF50",-7.17,9.43],["BAF52",-8.0,8.8],["BAF53",-1.92,11.08],["BAF54",-1.96,10.44],["BAF8",-1.69,12.31],["BAF9",-0.6,12.4],["BAK1",-5.72,9.48],["BAK2",-6.96,9.04],["BAK4",-3.0,11.0],["BAK5",-6.73,8.87],["BAK50",8.99,16.39],["BAK6",-4.91,9.69],["BALF4",0.26,13.06],["BALF5",-7.27,8.93],["BALF50",-8.19,8.41],["BALF51",-6.75,9.45],["BALF6",-2.03,11.37],["BALF8",-6.5,10.1],["BALK1",-10.94,7.26],["BALKN3",-5.82,9.98],["BASF1",-5.11,11.89],["BASF10",-5.38,11.82],["BASF13",-2.17,12.03],["BASF5",6.36,22.16],["BASF51",6.32,17.12],["BASF52",4.51,14.91],["BASF54",-0.06,14.54],["BASF55",5.63,15.83],["BASF56",-2.36,13.84],["BASF57",-2.21,11.99],["BASF6",-3.69,11.11],["BASF64",-3.68,10.92],["BK1",-6.54,8.86],["BK10",-1.49,10.11],["BK3",1.81,12.41],["BK6",-5.88,9.72],["BK7",-4.33,9.87],["F1",-5.32,12.08],["F14",-2.36,13.44],["F15",-3.26,12.94],["F2",-3.82,12.58],["F3",-2.58,13.42],["F4",-4.37,12.23],["F5",-2.48,13.52],["F6",-3.79,13.21],["F9",-2.2,13.2],["FK3",-11.66,4.74],["FK5",-14.89,3.51],["FK51",-29.35,-2.15],["FK52",-30.68,-1.88],["FK54",-30.66,-1.46],["FN11",-3.93,11.07],["K10",-1.04,11.96],["K11",-2.31,10.49],["K3",-7.08,9.52],["K3 (second entry)",-1.84,11.36],["K4",-3.01,11.59],["K5",-7.76,8.64],["K50",-2.18,11.82],["K51",5.75,14.35],["K7",-8.03,9.52],["KF3",-3.96,12.24],["KF50",-1.63,12.97],["KF9",-1.42,12.18],["KZFN1",-3.39,10.81],["KZFS1",-2.01,7.99],["KZFS6",-0.96,9.24],["KZFS8",3.3,13.9],["KZFSN2",-1.54,10.66],["KZFSN2 (second entry)",1.82,10.82],["KZFSN4",1.89,10.89],["KZFSN5",2.04,11.04],["KZFSN7",2.61,12.21],["LAF2",-9.02,7.18],["LAF21",-1.9,9.9],["LAF22",-4.24,9.76],["LAF25",2.79,14.39],["LAF26",3.35,14.55],["LAF3",-7.33,7.87],["LAF9",3.11,17.51],["LAFN10",-0.15,11.25],["LAFN23",-9.08,7.12],["LAFN24",0.85,11.65],["LAFN28",-1.18,10.42],["LAFN7",3.46,14.06],["LAK10",-1.15,10.25],["LAK11",-7.96,6.44],["LAK21",-7.63,5.97],["LAK23",-11.19,4.61],["LAK28",-0.73,10.67],["LAK8",-1.07,10.13],["LAK9",-2.89,9.71],["LAKL21",-3.28,8.92],["LAKN12",-9.69,5.51],["LAKN13",-11.03,5.77],["LAKN14",-2.27,8.73],["LAKN16",1.25,11.85],["LAKN7",-7.86,6.34],["LASF11",-0.14,11.46],["LASF13",3.1,15.5],["LASF3",0.66,11.66],["LASF32",-4.37,11.43],["LASFN15",-2.33,10.67],["LASFN30",-2.04,10.36],["LASFN31",-2.64,10.96],["LASFN9",-3.18,11.62],["LF1",-6.45,10.55],["LF3",-5.07,11.13],["LF5",-6.75,11.45],["LF8",-6.76,10.24],["LGSK2",-20.31,3.89],["LLF1",-5.01,11.19],["LLF4",-5.73,10.67],["LLF6",-3.53,11.47],["LaSF11",-0.14,11.46],["PK2",-3.95,9.85],["PK3",-4.58,9.62],["PK50",-11.42,6.18],["PK51",-31.82,-5.62],["PK51A",-28.12,-2.72],["PSK2",-3.97,8.83],["PSK3",-3.58,8.82],["PSK50",-11.64,5.56],["PSK52",-11.55,5.45],["PSK53",-15.37,3.43],["SF1",0.11,16.31],["SF10",1.05,16.05],["SF11",8.01,20.21],["SF12",-1.89,13.71],["SF13",2.96,17.16],["SF14",5.75,18.95],["SF15",-1.15,14.65],["SF16",-3.01,13.79],["SF18",1.02,17.22],["SF19",-0.27,15.13],["SF2",-3.33,13.47],["SF3",0.33,17.13],["SF4",2.51,18.51],["SF5",-2.18,14.22],["SF50",-8.73,11.47],["SF53",0.42,16.82],["SF54",1.69,17.09],["SF55",0.64,17.04],["SF56",-0.1,15.7],["SF57",4.81,21.41],["SF58",4.09,22.09],["SF6",3.72,19.92],["SF61",1.62,17.42],["SF62",-1.17,15.23],["SF63",0.82,17.22],["SF7",-1.82,13.98],["SF9",0.97,17.32],["SFL56",-8.36,9.04],["SFL6",-9.61,8.39],["SFN64",-7.3,9.7],["SK1",-1.62,10.58],["SK10",-5.03,8.97],["SK11",-3.51,9.49],["SK12",-3.54,9.26],["SK14",-3.6,8.4],["SK15",-5.89,7.91],["SK16",-5.68,6.92],["SK19",-4.14,8.66],["SK2",-0.67,11.33],["SK20",-3.38,9.42],["SK4",-4.22,8.58],["SK5",-1.67,9.33],["SK51",-12.69,5.11],["SK52",0.34,12.34],["SK55",-3.05,8.95],["SK6",-0.94,11.46],["SK9",-0.26,11.74],["SKN18",0.18,12.98],["SSK1",-1.4,11.2],["SSK2",-1.51,10.89],["SSK4",-3.46,8.74],["SSK51",-6.86,8.34],["SSK52",-3.53,9.87],["SSKN8",-4.94,9.26],["TIF2",-9.87,7.33],["TiK1",-17.85,2.75],["ZK5",-6.8,10.6],["ZKN7",6.07,15.07],["AMTIR1",33.47,59.47],["CdTe",52.46,61.46],["CsBr",68.84,164.64],["CsI",-174.05,-74.05],["GaAs",58.56,70.36],["Germanium",124.87,136.27],["KBr",-106.44,-51.24],["KCl",-99.25,-27.25],["KI",-125.76,-40.56],["KRS5",-233.22,-111.22],["NaCl",-97.44,-9.44],["Silicon",61.93,66.93],["ZnS",26.17,41.97],["ZnSe",34.12,49.32],["Acrylic",-278.4,-154.4],["Polycarbonate",-253.4,-117.4],["Polystyrene",-289.7,-189.7],["SAN",-246.5,-146.5],["CG305974",-1076.26,1076.26],["CG505257",-923.66,-923.66],["CG710209",-926.27,-926.27],["CG810184",-1113.27,-1113.27]];
 const DGCATS = {"AMTIR1":"IR & crystal","CdTe":"IR & crystal","CsBr":"IR & crystal","CsI":"IR & crystal","GaAs":"IR & crystal","Germanium":"IR & crystal","KBr":"IR & crystal","KCl":"IR & crystal","KI":"IR & crystal","KRS5":"IR & crystal","NaCl":"IR & crystal","Silicon":"IR & crystal","ZnS":"IR & crystal","ZnSe":"IR & crystal","Acrylic":"Plastic","Polycarbonate":"Plastic","Polystyrene":"Plastic","SAN":"Plastic","CG305974":"Index-matching liquid","CG505257":"Index-matching liquid","CG710209":"Index-matching liquid","CG810184":"Index-matching liquid"};
 SRC.dg = () => DGTABLE.map(([name, dG, gG]) => ({ name, dG, gG, cat: DGCATS[name] || 'Schott glass (1992 names)' }));
-
-/* ---------- construction sketches (schematic, live from the inputs) ---------- */
 
 /* ---------- construction sketches (schematic, not to scale; labels show the current inputs) ---------- */
 const SKDEFS = '<defs><pattern id="skh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="var(--surface)"/><line x1="0" y1="0" x2="0" y2="7" stroke="var(--text-3)" stroke-width="1.4"/></pattern>'
@@ -2165,11 +2165,157 @@ let exampleOn = null;
 
 /* ---------- render ---------- */
 const nav = document.getElementById('nav'), main = document.getElementById('main');
-function renderNav(cur) {
-  let h = '', g = '';
-  for (const c of CALCS) { if (c.group !== g) { g = c.group; h += `<h3>${esc(g)}</h3>`; } h += `<a href="#${c.id}"${c.id === cur ? ' aria-current="page"' : ''}>${esc(c.title)}</a>`; }
-  nav.innerHTML = h;
-  const a = nav.querySelector('[aria-current]'); if (a && innerWidth <= 900) a.scrollIntoView({ block: 'nearest', inline: 'center' });
+const TOOLS = CALCS.length - 1, byId = id => CALCS.find(c => c.id === id);
+document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${SKDEFS}<defs><linearGradient id="omcglass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--glass-hi)"/><stop offset=".55" stop-color="var(--glass)"/><stop offset="1" stop-color="var(--glass-lo)"/></linearGradient></defs></svg>`);
+const HAY = Object.fromEntries(CALCS.map(c => [c.id, [c.title, c.group, c.intro || '', c.ref || '', (LEARN[c.id] || [''])[0], (c.inputs || []).map(i => i.label || '').join(' ')].join(' ').toLowerCase()]));
+/* every word must occur; matches in the title come first */
+function findCalcs(q) {
+  const w = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!w.length) return CALCS;
+  const hit = CALCS.filter(c => w.every(x => HAY[c.id].includes(x))), t = c => w.every(x => c.title.toLowerCase().includes(x)) ? 0 : 1;
+  return hit.sort((a, b) => t(a) - t(b));
+}
+nav.innerHTML = `<button type="button" class="btn nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="nav-body"><span id="nav-cur">All calculators</span><span aria-hidden="true">▾</span></button>
+  <div id="nav-body"><input id="nav-q" type="search" placeholder="Find a calculator" aria-label="Find a calculator" autocomplete="off"><div id="nav-list"></div></div>`;
+const navQ = document.getElementById('nav-q'), navList = document.getElementById('nav-list'), navT = document.getElementById('nav-toggle');
+const openNav = on => { nav.classList.toggle('open', on); navT.setAttribute('aria-expanded', String(on)); };
+navT.onclick = () => openNav(!nav.classList.contains('open'));
+navQ.addEventListener('input', () => renderNav(cur ? cur.id : 'home'));
+navQ.addEventListener('keydown', e => { const a = navList.querySelector('a[data-c]'); if (e.key === 'Enter' && navQ.value.trim() && a) location.hash = a.getAttribute('href'); if (e.key === 'Escape') { navQ.value = ''; renderNav(cur ? cur.id : 'home'); } });
+document.addEventListener('keydown', e => {
+  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || document.querySelector('dialog[open]')) return;
+  e.preventDefault(); const q = document.getElementById('home-q') || navQ; if (q === navQ) openNav(true); q.focus();
+});
+function renderNav(cid) {
+  const q = navQ.value.trim(), link = c => `<a data-c href="#${c.id}"${c.id === cid ? ' aria-current="page"' : ''}>${esc(c.title)}</a>`;
+  let h = q ? '' : `<a href="#home"${cid === 'home' ? ' aria-current="page"' : ''}>Overview</a>`, g = '';
+  const list = findCalcs(q);
+  for (const c of list) { if (!q && c.group !== g) { g = c.group; h += `<h3>${esc(g)}</h3>`; } h += link(c); }
+  if (!list.length) h = '<p class="none">No match. Try a part, a load or a symbol, for example “retainer”, “vibration” or “CTE”.</p>';
+  navList.innerHTML = h;
+  document.getElementById('nav-cur').textContent = cid === 'home' ? 'All calculators' : byId(cid).title;
+  const a = navList.querySelector('[aria-current]');
+  if (a && !q && innerWidth > 900) { const n = nav.getBoundingClientRect(), r = a.getBoundingClientRect(); if (r.top < n.top + 50 || r.bottom > n.bottom) nav.scrollTop += r.top - n.top - n.height / 3; }
+}
+
+/* ---------- overview page ---------- */
+let recent = [];
+try { recent = JSON.parse(localStorage.getItem('omc-recent') || '[]').filter(byId); } catch (e) { recent = []; }
+function thumb(c) {
+  if (c.lib) return `<svg viewBox="0 0 420 300" aria-hidden="true">${[[90, 'Optical glass (Schott)'], [170, 'IR & crystal optics'], [250, 'Mirror substrate'], [330, 'Metal']].map(([x, k], i) => { const n = MATERIALS.filter(m => m.cat === k).length, h = 40 + Math.sqrt(n) * 16; return `<rect x="${x - 28}" y="${250 - h}" width="56" height="${h}" rx="6" fill="var(--s${i + 1})" opacity=".75"/>`; }).join('')}</svg>`;
+  const v = defaults(c); let s = '';
+  try { s = (sketchOf(c) || c.draw).call(c, 420, 300, v, c.compute(v)); } catch (e) { console.error('thumb', c.id, e); }
+  return `<svg viewBox="0 0 420 300" aria-hidden="true">${s}</svg>`;
+}
+const card = c => `<a class="card" href="#${c.id}" data-card="${c.id}"><span class="thumb">${thumb(c)}${MOTION[c.id] ? '<span class="badge">Motion</span>' : ''}</span><b>${esc(c.title)}</b><span class="card-d">${esc((c.intro || `${MATERIALS.length} glasses, crystals, mirror substrates and metals, with figures of merit.`).replace(/^(.{20,}?[.:;]) .*$/, '$1'))}</span></a>`;
+function renderHome() {
+  const groups = [...new Set(CALCS.map(c => c.group))], A = byId('athermal'), av = defaults(A), ar = A.compute(av);
+  main.innerHTML = `<div class="home"><section class="welcome"><div><h2>Design the mechanics around the optics</h2>
+    <p>${TOOLS} free calculators for holding, supporting and protecting lenses, windows, prisms and mirrors. Each one cites its equation, loads a worked example and shows the part as you change it.</p>
+    <input id="home-q" type="search" placeholder="Try “preload”, “window” or “sag”" aria-label="Search the calculators" autocomplete="off">
+    ${recent.length ? `<p class="recent">Continue: ${recent.slice(0, 4).map(i => `<a href="#${i}">${esc(byId(i).title)}</a>`).join('')}</p>` : `<p class="recent">New here? <a href="#lens-weight">Start with the weight of a lens</a></p>`}</div>
+    <figure><div class="fig" id="figm"><svg id="mo" role="img" aria-label="A lens in a barrel losing focus as the temperature swings"></svg></div><figcaption class="mrow">${PLAY}<span>An aluminium barrel grows more than the focal length does. <a href="#athermal">Work out the defocus</a></span></figcaption></figure></section>
+    <section id="home-paths" aria-labelledby="hp"><h3 id="hp">Follow a design task</h3><div class="paths">${PATHS.map(p => `<div class="path"><b>${esc(p.title)}</b><p>${esc(p.desc)}</p><ol>${p.steps.map(i => `<li><a href="#${i}">${esc(byId(i).title)}</a></li>`).join('')}</ol></div>`).join('')}</div></section>
+    <div id="home-cards">${groups.map(g => `<section data-g><h3>${esc(g)}</h3><div class="cards">${CALCS.filter(c => c.group === g).map(card).join('')}</div></section>`).join('')}</div>
+    <p class="none" id="home-none" hidden>No calculator matches. Try a part, a load or a symbol, for example “retainer”, “vibration” or “CTE”.</p></div>`;
+  const q = document.getElementById('home-q');
+  q.addEventListener('input', () => {
+    const ids = new Set(findCalcs(q.value).map(c => c.id)), on = !!q.value.trim();
+    document.getElementById('home-paths').hidden = on;
+    main.querySelectorAll('[data-card]').forEach(a => { a.hidden = !ids.has(a.dataset.card); });
+    main.querySelectorAll('[data-g]').forEach(s => { s.hidden = !s.querySelector('[data-card]:not([hidden])'); });
+    document.getElementById('home-none').hidden = ids.size > 0;
+  });
+  q.addEventListener('keydown', e => { if (e.key === 'Enter' && q.value.trim()) { const c = findCalcs(q.value)[0]; if (c) location.hash = c.id; } });
+  startMotion('athermal', () => [av, ar], A.compute);
+}
+
+/* ---------- motion figures ---------- */
+const MOTION = makeMotion({ SK, SKDEFS, MET, GLS, fq, esc, D2R });
+const PLAY = '<button type="button" class="btn btn-icon play" id="play"></button>';
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let mo = null, playing = !calm.matches;
+calm.addEventListener('change', () => { playing = !calm.matches; syncPlay(); });
+function syncPlay() {
+  const b = document.getElementById('play'); if (!b) return;
+  b.innerHTML = `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="${playing ? 'M3 2h3v10H3zM8 2h3v10H8z' : 'M3 1.5L12 7L3 12.5z'}" fill="currentColor"/></svg>`;
+  b.title = playing ? 'Pause' : 'Play'; b.setAttribute('aria-label', playing ? 'Pause the animation' : 'Play the animation');
+}
+function stopMotion() { if (mo) { cancelAnimationFrame(mo.raf); mo.obs.disconnect(); mo = null; } }
+/* get() returns the current [inputs, results]; drawing stops while the figure is hidden, off screen or paused */
+function startMotion(id, get, calc) {
+  stopMotion();
+  const el = document.getElementById('mo'), M = MOTION[id]; if (!el || !M) return;
+  const m = mo = { t: playing ? 0 : 1.6, last: 0, seen: true, raf: 0, dirty: true };
+  const step = now => {
+    if (mo !== m) return;
+    m.raf = requestAnimationFrame(step);
+    if (now - m.last < 30) return;
+    const dt = Math.min(0.1, (now - m.last) / 1000); m.last = now;
+    if (!m.seen || (!playing && !m.dirty)) return;
+    if (playing) m.t += dt;
+    m.dirty = false;
+    const W = el.clientWidth, H = el.clientHeight, [v, r] = get(); if (!W || !H) { m.dirty = true; return; }
+    try { el.innerHTML = r && !r.error ? M.f(W, H, v, r, m.t, calc) : ''; } catch (e) { el.innerHTML = ''; cancelAnimationFrame(m.raf); console.error('motion', id, e); }
+  };
+  m.obs = new IntersectionObserver(e => { m.seen = e[e.length - 1].isIntersecting; m.dirty = true; }); m.obs.observe(el);
+  document.getElementById('play').onclick = () => { playing = !playing; m.dirty = true; syncPlay(); };
+  syncPlay(); m.raf = requestAnimationFrame(step);
+}
+
+/* ---------- what moves the answer: the main result with each input 10 % larger ---------- */
+/* left out: whole numbers, a reflectance near 1, and radii that only matter through their small difference */
+const COUNTS = { mfreq: ['N'], clips: ['N'], pads: ['N'], clamp: ['N'], bond: ['n'], lwmirror: ['N'], spider: ['n'], serrurier: ['N'], diopter: ['starts'], hardness: ['x'], oblique: ['Rf'], flange: ['a', 'b'], offset: ['y1', 'y2'] };
+/* where the headline can be clamped to zero, follow the quantity behind it */
+const BEHIND = { k3: r => ['Preload change per degree, K3', r.K3], porro: r => ['Image height the prisms pass', r.H] };
+const main1 = (c, r, v) => BEHIND[c.id] ? BEHIND[c.id](r) : c.hero(r, v);
+function sensitivity(c, v, r) {
+  const y0 = main1(c, r, v)[1], out = [];
+  if (typeof y0 !== 'number' || !isFinite(y0) || y0 === 0 || c.id === 'dof' || c.id === 'vc') return [];
+  for (const i of c.inputs) {
+    if (!i.id || i.type === 'select' || i.q === 'temp' || !v[i.id] || (i.show && !i.show(v)) || (COUNTS[c.id] || []).includes(i.id)) continue;
+    try {
+      const w = { ...v, [i.id]: v[i.id] * 1.1 }, q = c.compute(w); if (q.error) continue;
+      const y = main1(c, q, w)[1], d = (y - y0) / Math.abs(y0); if (isFinite(d) && Math.abs(d) >= 0.0005) out.push([i.label, d]);
+    } catch (e) { /* this input cannot go higher */ }
+  }
+  return out.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 6);
+}
+function sensHTML(c, v, r) {
+  const s = sensitivity(c, v, r); if (s.length < 2) return '';
+  const top = Math.max(...s.map(x => Math.abs(x[1]))), two = s.some(x => x[1] < 0) && s.some(x => x[1] > 0);
+  return `<h3>What moves the answer</h3><p>Change in <b>${esc(main1(c, r, v)[0])}</b> when one input grows by 10 %, from your values.</p><div class="sens">${s.map(([l, d]) => {
+    const w = Math.abs(d) / top * (two ? 50 : 100), neg = d < 0;
+    return `<span>${esc(l)}</span><span class="bar"><i class="${neg ? 'neg' : ''}" style="width:${w.toFixed(1)}%;${two ? (neg ? `right:50%` : `left:50%`) : 'left:0'}"></i></span><b>${neg ? '−' : '+'}${esc(nf(Math.abs(d) * 100, 2))} %</b>`; }).join('')}</div>`;
+}
+let pathId = null;
+function pathHTML(c) {
+  const all = PATHS.filter(p => p.steps.includes(c.id)); if (!all.length) return '';
+  const p = all.find(x => x.id === pathId) || all[0]; pathId = p.id;
+  return `<nav class="trail" aria-label="Design path"><span>${esc(p.title)}</span><ol>${p.steps.map((i, n) => `<li><a href="#${i}"${i === c.id ? ' aria-current="step"' : ''}><i>${n + 1}</i>${esc(byId(i).title)}</a></li>`).join('')}</ol></nav>`;
+}
+const learnHTML = c => { const L = LEARN[c.id]; return L ? `<section class="learn"><div class="insight"><h3>Design insight</h3><p>${esc(L[0])}</p></div><div id="sens"></div></section>` : ''; };
+const nextHTML = c => { const L = LEARN[c.id]; return L ? `<section class="next"><h3>Where to go next</h3><div class="nexts">${L[1].map(([i, why]) => `<a href="#${i}"><b>${esc(byId(i).title)}</b><span>${esc(why[0].toUpperCase() + why.slice(1))}</span></a>`).join('')}</div></section>` : ''; };
+
+/* ---------- chart readout: value of the nearest curve under the pointer ---------- */
+function readout(svg, L) {
+  svg.onpointermove = svg.onpointerdown = svg.onpointerleave = null;
+  if (!L || !L.ser.length) return;
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('pointer-events', 'none'); svg.appendChild(g);
+  svg.onpointerleave = () => { g.innerHTML = ''; };
+  svg.onpointermove = svg.onpointerdown = e => {
+    const b = svg.getBoundingClientRect(), px = e.clientX - b.left, py = e.clientY - b.top;
+    if (px < L.M.l || px > L.W - L.M.r) { g.innerHTML = ''; return; }
+    const x = L.inv(px); let best = null;
+    for (const s of L.ser) for (let i = 1; i < s.length; i++) {
+      const [a, c] = [s[i - 1], s[i]]; if ((a[0] - x) * (c[0] - x) > 0 || a[0] === c[0]) continue;
+      const y = a[1] + (c[1] - a[1]) * (x - a[0]) / (c[0] - a[0]), d = Math.abs(L.Y(y) - py); if (isFinite(d) && (!best || d < best[1])) best = [y, d];
+    }
+    if (!best) { g.innerHTML = ''; return; }
+    const y = L.Y(best[0]), left = px > L.W / 2;
+    g.innerHTML = `<line x1="${px}" x2="${px}" y1="${L.M.t}" y2="${L.H - L.M.b}" stroke="var(--text-2)" stroke-dasharray="3 3"/><circle cx="${px}" cy="${y}" r="5" fill="var(--surface)" stroke="var(--accent)" stroke-width="2.5"/>` +
+      `<text x="${px + (left ? -10 : 10)}" y="${L.M.t + 14}" text-anchor="${left ? 'end' : 'start'}" font-weight="600">${esc(nf(x, 3))} → ${esc(nf(best[0], 4))}</text>`;
+  };
 }
 function matOptions(spec) {
   const list = SRC[spec.src || 'mat']();
@@ -2187,15 +2333,17 @@ function inputsHTML(c, v) {
     return `<div class="row" data-row="${i.id}">${lab}<div class="fld"><input id="${id}" data-k="${i.id}" inputmode="decimal" autocomplete="off" value="${esc(+toDisp(v[i.id], i.q).toPrecision(6))}"><span>${esc(U(i.q)[0])}</span></div></div>`;
   }).join('');
 }
-let figTab = 's';
-try { figTab = localStorage.getItem('omc-fig') || 's'; } catch (e) { }
+let figTab = 'm';                                   // m = motion, s = construction, c = chart
+try { figTab = localStorage.getItem('omc-fig2') || 'm'; } catch (e) { }
 const sketchOf = c => c.sketch || SKETCH[c.id];
+const tabsOf = c => [...(MOTION[c.id] ? [['m', 'Motion']] : []), ...(sketchOf(c) ? [['s', 'Construction']] : []), ['c', 'Chart']];
+const tabOf = c => { const t = tabsOf(c).map(x => x[0]); return t.includes(figTab) ? figTab : figTab === 'm' && t.includes('s') ? 's' : t[0]; };
 function figHTML(c) {
-  const chart = `<div class="fig" id="figc"><svg id="fig" role="img" aria-label="${esc(c.title)} chart"></svg></div>`;
-  if (!sketchOf(c)) return chart;
-  const t = figTab === 'c' ? 'c' : 's';
-  return `<div class="ftabs" role="tablist" aria-label="Figure"><button type="button" role="tab" data-f="s" aria-selected="${t === 's'}">Construction</button><button type="button" role="tab" data-f="c" aria-selected="${t === 'c'}">Chart</button></div>
-    <div class="fig" id="figs"${t === 's' ? '' : ' hidden'}><svg id="sk" role="img" aria-label="${esc(c.title)} construction sketch"></svg></div>${chart.replace('class="fig" id="figc"', `class="fig" id="figc"${t === 'c' ? '' : ' hidden'}`)}`;
+  const T = tabsOf(c), t = tabOf(c), hid = k => t === k ? '' : ' hidden';
+  const panel = { m: `<div class="fig" id="figm"${hid('m')}><svg id="mo" role="img" aria-label="${esc(c.title)}, animated"></svg></div><div class="mrow" id="mrow"${hid('m')}>${PLAY}<p id="mcap"></p></div>`,
+    s: `<div class="fig" id="figs"${hid('s')}><svg id="sk" role="img" aria-label="${esc(c.title)} construction sketch"></svg></div>`,
+    c: `<div class="fig" id="figc"${hid('c')}><svg id="fig" role="img" aria-label="${esc(c.title)} chart"></svg></div>` };
+  return (T.length > 1 ? `<div class="ftabs" role="tablist" aria-label="Figure">${T.map(([k, l]) => `<button type="button" role="tab" data-f="${k}" aria-selected="${k === t}">${l}</button>`).join('')}</div>` : '') + T.map(([k]) => panel[k]).join('');
 }
 function realHTML(c) {
   const list = REAL[c.id];
@@ -2204,12 +2352,12 @@ function realHTML(c) {
 }
 function renderCalc(c) {
   const v = vals(c);
-  main.innerHTML = `<div class="sheet"><div class="head"><div style="flex:1 1 320px"><h2>${esc(c.title)}</h2><div class="ref">${esc(c.ref)}</div></div>
+  main.innerHTML = `${pathHTML(c)}<div class="sheet"><div class="head"><div style="flex:1 1 320px"><h2>${esc(c.title)}</h2><div class="ref">${esc(c.ref)}</div></div>
     <div class="acts"><button class="btn btn-primary" id="ex">Load ${esc(c.example.label)}</button><button class="btn" id="rs">Reset</button><button class="btn" id="cp">Copy results</button></div></div>
     <p class="intro">${esc(c.intro)}</p>
     <div class="grid"><form class="inputs" id="inp" autocomplete="off">${inputsHTML(c, v)}</form>
-    <div class="out"><div class="hero" id="hero"></div>${figHTML(c)}<div class="flags" id="flags"></div><table class="res" id="res"></table></div></div>${realHTML(c)}
-    <div class="method"><div><h4>Method</h4><ul>${c.method.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>${c.notes.length ? `<div><h4>Notes</h4><ul>${c.notes.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>` : ''}</div></div>`;
+    <div class="out"><div class="hero" id="hero"></div>${figHTML(c)}<div class="flags" id="flags"></div><table class="res" id="res"></table></div></div>${learnHTML(c)}${realHTML(c)}
+    <div class="method"><div><h4>Method</h4><ul>${c.method.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>${c.notes.length ? `<div><h4>Notes</h4><ul>${c.notes.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>` : ''}</div>${nextHTML(c)}</div>`;
   const form = document.getElementById('inp');
   form.addEventListener('submit', e => e.preventDefault());
   form.addEventListener('input', e => {
@@ -2232,9 +2380,9 @@ function renderCalc(c) {
     document.getElementById('hero').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   });
   main.querySelectorAll('.ftabs [data-f]').forEach(b => b.onclick = () => {
-    figTab = b.dataset.f; try { localStorage.setItem('omc-fig', figTab); } catch (e) { }
+    figTab = b.dataset.f; try { localStorage.setItem('omc-fig2', figTab); } catch (e) { }
     main.querySelectorAll('.ftabs [data-f]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
-    document.getElementById('figs').hidden = figTab !== 's'; document.getElementById('figc').hidden = figTab !== 'c';
+    for (const [k, ids] of [['m', ['figm', 'mrow']], ['s', ['figs']], ['c', ['figc']]]) for (const i of ids) { const el = document.getElementById(i); if (el) el.hidden = figTab !== k; }
   });
   document.getElementById('rs').onclick = () => { store[c.id] = defaults(c); exampleOn = null; save(); renderCalc(c); };
   document.getElementById('cp').onclick = async e => {
@@ -2242,18 +2390,25 @@ function renderCalc(c) {
     try { await navigator.clipboard.writeText(t); toast('Results copied'); } catch (err) { toast('Copy blocked by the browser'); }
   };
   update(c);
+  const st = main.querySelector('.trail [aria-current]'), ol = st && st.closest('ol'); if (ol) ol.scrollLeft = st.offsetLeft - ol.offsetLeft - 12;
+  if (MOTION[c.id]) startMotion(c.id, () => now, c.compute);
 }
 function refreshFields(c) {
   const v = vals(c);
   for (const i of c.inputs) if (i.id) { const el = document.getElementById(`${c.id}-${i.id}`); if (el) el.value = i.type === 'select' ? v[i.id] : +toDisp(v[i.id], i.q).toPrecision(6); }
   update(c);
 }
-let cur = null, figObs = null;
+let cur = null, figObs = null, now = [{}, null], sensT = 0;
 function update(c) {
   const v = vals(c);
   for (const i of c.inputs) if (i.show && i.id) { const row = document.querySelector(`[data-row="${i.id}"]`); if (row) row.hidden = !i.show(v); }
   let r;
   try { r = c.compute(v); } catch (e) { r = { error: 'Check the inputs: ' + e.message }; }
+  now = [v, r]; if (mo) mo.dirty = true;
+  clearTimeout(sensT);
+  const sens = document.getElementById('sens'), cap = document.getElementById('mcap');
+  if (cap) cap.textContent = r.error ? '' : MOTION[c.id].cap(v, r);
+  if (sens) sensT = setTimeout(() => { if (sens.isConnected) sens.innerHTML = r.error ? '' : sensHTML(c, v, r); }, 60);
   const hero = document.getElementById('hero'), res = document.getElementById('res'), fl = document.getElementById('flags');
   if (r.error) { hero.innerHTML = `<div class="lab">${esc(r.error)}</div>`; res.innerHTML = ''; fl.innerHTML = ''; document.getElementById('fig').innerHTML = ''; const k = document.getElementById('sk'); if (k) k.innerHTML = ''; return; }
   const [hl, hv, hq] = c.hero(r, v);
@@ -2266,7 +2421,7 @@ function update(c) {
   if (rw) flags = `<div class="flag ok"><b>${esc(rw.label)} loaded.</b> ${esc(rw.note || 'Published figures where the source gives them; the rest are typical values, so treat the results as an estimate.')}</div>` + flags;
   fl.innerHTML = flags;
   const svg = document.getElementById('fig'), sks = document.getElementById('sk'), sk = sketchOf(c);
-  const paint = (el, f) => { const W = el.clientWidth, H = el.clientHeight; if (W && H) { try { el.innerHTML = f.call(c, W, H, v, r); } catch (e) { el.innerHTML = ''; console.error('draw', c.id, e); } } };
+  const paint = (el, f) => { const W = el.clientWidth, H = el.clientHeight; if (W && H) { try { LF = null; el.innerHTML = f.call(c, W, H, v, r); if (el === svg) readout(el, LF); } catch (e) { el.innerHTML = ''; console.error('draw', c.id, e); } } };
   if (figObs) figObs.disconnect();
   figObs = new ResizeObserver(es => es.forEach(e => paint(e.target, e.target === sks ? sk : c.draw)));
   figObs.observe(svg); if (sks) figObs.observe(sks);
@@ -2296,8 +2451,12 @@ function renderLib(c) {
 }
 
 /* ---------- routing and units ---------- */
+const TITLE = document.title;
+let shown = null;
 function route() {
-  const [id, qs] = location.hash.slice(1).split('?'), c = CALCS.find(x => x.id === id) || CALCS.find(x => x.id === 'lens-weight');
+  const [id, qs] = location.hash.slice(1).split('?'), c = byId(id);
+  clearTimeout(sensT); stopMotion(); if (figObs) { figObs.disconnect(); figObs = null; }
+  if (!c) { cur = null; navQ.value = ''; openNav(false); renderNav('home'); renderHome(); document.title = TITLE; if (shown !== 'home') scrollTo(0, 0); shown = 'home'; return; }
   if (qs && !c.lib) {
     // Shared link: #calc?u=US&key=value… (values in SI). Apply once, then drop them from the address.
     const p = new URLSearchParams(qs), v = vals(c);
@@ -2306,9 +2465,12 @@ function route() {
     exampleOn = null; save();
     history.replaceState(null, '', '#' + c.id);
   }
-  cur = c; renderNav(c.id);
-  if (figObs) { figObs.disconnect(); figObs = null; }
+  cur = c; if (shown !== c.id) { navQ.value = ''; openNav(false); }
+  renderNav(c.id);
   c.lib ? renderLib(c) : renderCalc(c);
+  document.title = `${c.title} · Opto-Mechanical Calculators`;
+  recent = [c.id, ...recent.filter(i => i !== c.id)].slice(0, 6); try { localStorage.setItem('omc-recent', JSON.stringify(recent)); } catch (e) { }
+  if (shown !== c.id) scrollTo(0, 0); shown = c.id;
 }
 function syncSys() { for (const b of ['SI', 'US']) document.getElementById('u-' + b).setAttribute('aria-pressed', String(b === SYS)); }
 function setSys(s) { SYS = s; save(); syncSys(); route(); }
@@ -2343,6 +2505,8 @@ document.getElementById('theme').addEventListener('click', () => {
   try { localStorage.setItem('ehcrea.theme', t); } catch (e) { /* ignore */ }
 });
 document.getElementById('about-open').addEventListener('click', () => document.getElementById('about').showModal());
+document.getElementById('help-list').innerHTML = CALCS.map(c => `<dt><a href="#${c.id}">${esc(c.title)}</a></dt><dd>${esc(c.intro || `${MATERIALS.length} materials with E, ν, α, ρ, k and strength, plus E/ρ (stiffness for weight) and α/k (thermal distortion).`)}</dd>`).join('');
+document.getElementById('help-list').addEventListener('click', e => { if (e.target.closest('a')) document.getElementById('help').close(); });
 document.getElementById('help-open').addEventListener('click', () => document.getElementById('help').showModal());
 document.getElementById('about-link').addEventListener('click', e => { e.preventDefault(); document.getElementById('about').showModal(); });
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
