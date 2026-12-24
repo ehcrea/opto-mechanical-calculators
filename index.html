@@ -31,7 +31,7 @@
   <meta name="apple-mobile-web-app-title" content="Opto-Mech">
   <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0f1216" media="(prefers-color-scheme: dark)">
-  <link rel="stylesheet" href="css/style.css?v=9">
+  <link rel="stylesheet" href="css/style.css?v=10">
   <style>svg [fill="var(--glass)"] { fill: url(#omcglass) var(--glass); }</style>
   <script>
     // Apply the saved theme before first paint to avoid a flash.
@@ -44,7 +44,7 @@
       <img class="logo" src="icons/favicon.svg" alt="" width="30" height="30">
       <div>
         <h1><a href="#home">Opto-Mechanical Calculators</a></h1>
-        <p class="subtitle">Lenses, windows, prisms, mirrors &amp; structures · Yoder &amp; Vukobratovich methods · v0.9</p>
+        <p class="subtitle">Lenses, windows, prisms, mirrors &amp; structures · Yoder &amp; Vukobratovich methods · v1.0</p>
       </div>
     </div>
     <div class="toolbar">
@@ -74,7 +74,7 @@
 
   <dialog class="about" id="about" aria-labelledby="about-title">
     <form method="dialog"><button class="btn btn-icon about-close" title="Close" aria-label="Close">✕</button></form>
-    <div class="about-head"><img src="icons/favicon.svg" alt=""><div><h2 id="about-title">Opto-Mechanical Calculators</h2><p>Version 0.9 · by E. Tozlu</p></div></div>
+    <div class="about-head"><img src="icons/favicon.svg" alt=""><div><h2 id="about-title">Opto-Mechanical Calculators</h2><p>Version 1.0 · by E. Tozlu</p></div></div>
     <p>Free, browser-based calculators for the mechanical side of optical instruments: holding and preloading lenses, stress at lens seats and over temperature, glass strength and fracture, windows under pressure, prisms and their mounts, mirrors large and small, lightweight mirrors, flexures, lens barrels, athermal mounts, adhesive bonds and random vibration, with a library of 166 optical glasses, IR crystals, mirror substrates and metals. All calculations run in your browser.</p>
     <p>The equations and the worked examples come from P. R. Yoder Jr. and D. Vukobratovich, <i>Opto-Mechanical Systems Design</i>, 4th ed., Vols. 1 and 2 (CRC Press, 2015); each calculator names the volume and equations it uses, and the test suite checks more than 250 values, most of them from the book's design examples. Not affiliated with or endorsed by the authors or the publisher.</p>
     <p>Made by E. Tozlu. More engineering tools at <a href="https://tools.ehcrea.com" target="_blank" rel="noopener">tools.ehcrea.com</a> and projects at <a href="https://ehcrea.com" target="_blank" rel="noopener">ehcrea.com</a>.</p>
@@ -100,6 +100,9 @@
       <li><b>Copy results</b> puts the result table on the clipboard as tab-separated text for a spreadsheet; <b>Copy link</b> gives a link that opens this calculator with your inputs; <b>Reset</b> goes back to the defaults.</li>
     </ol>
     <p>Your inputs are kept in this browser, so the calculators open where you left them.</p>
+    <h3>Design paths</h3>
+    <p>A path from the <a href="#home" onclick="document.getElementById('help').close()">overview</a> takes a design through several calculators and carries the results along. Under each input you see where its value comes from: an earlier step, you, or the example. Type over any value to use your own, and press <b>Use it</b> to go back to the carried one. Change an early step and every later step follows.</p>
+    <p>The <b>Summary</b> lists every step, its checks and the inputs that are still example values. You can name it, print it or copy a link to the whole design. A path keeps its own values, so it never changes what you typed in the single calculators.</p>
     <h3>The calculators</h3>
     <dl id="help-list"></dl>
     <p>Each calculator lists its method with the book's equation numbers under the results, plus notes on the limits of the method.</p>
@@ -108,10 +111,11 @@
 
   <div class="toast" id="toast" role="status" hidden></div>
 
-  <script src="js/data.js?v=9"></script>
-  <script src="js/calc.js?v=9"></script>
-  <script src="js/learn.js?v=9"></script>
-  <script src="js/motion.js?v=9"></script>
-  <script src="js/app.js?v=9"></script>
+  <script src="js/data.js?v=10"></script>
+  <script src="js/calc.js?v=10"></script>
+  <script src="js/learn.js?v=10"></script>
+  <script src="js/design.js?v=10"></script>
+  <script src="js/motion.js?v=10"></script>
+  <script src="js/app.js?v=10"></script>
 </body>
 </html>

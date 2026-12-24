@@ -508,6 +508,34 @@ check('V2 Eq 1.24', 'rocking/axial = √2 for a thin disc (h → 0)', C.mirrorFr
   check('Content', 'every link points to a calculator', used.filter(i => ids.includes(i)).length, used.length, 0);
 }
 
+// Connected design paths (js/design.js): every hand-over, end to end
+{
+  const { CALCS } = require('./load-app.js'), { PATHS } = require('../js/learn.js'), { CARRY, START, resolveDesign, originOf } = require('../js/design.js');
+  const by = i => CALCS.find(c => c.id === i), path = i => PATHS.find(p => p.id === i), run = (i, own = {}) => resolveDesign(path(i), own, by), rows_ = Object.entries(CARRY).flatMap(([p, l]) => l.map(x => [p, ...x]));
+  check('Path', 'every path has hand-overs', PATHS.filter(p => (CARRY[p.id] || []).length).length, PATHS.length, 0);
+  check('Path', 'every hand-over runs forward to a real input', rows_.filter(([p, to, k, from]) => { const s = path(p).steps; return s.includes(from) && s.indexOf(from) < s.indexOf(to) && by(to).inputs.some(i => i.id === k); }).length, rows_.length, 0);
+  check('Path', 'no input is fed twice', new Set(rows_.map(x => x.slice(0, 3).join())).size, rows_.length, 0);
+  check('Path', 'starting examples name real inputs', Object.values(START).flatMap(s => Object.entries(s).flatMap(([c, o]) => Object.keys(o).filter(k => !by(c).inputs.some(i => i.id === k)))).length ? 0 : 1, 1, 0);
+  const q = Object.fromEntries(CALCS.flatMap(c => (c.inputs || []).filter(i => i.id).map(i => [c.id + '.' + i.id, i])));
+  const same = rows_.filter(([, to, k, from, get]) => { const m = /^v => v\[k\]$/.test(String(get)); if (!m) return false; let key; get(new Proxy({}, { get: (_, n) => (key = n, 1) })); return (q[from + '.' + key].q || 'sel') !== (q[to + '.' + k].q || 'sel'); }).map(x => x.slice(0, 4).join(' '));
+  check('Path', 'inputs copied straight over have the same quantity: ' + (same.join('; ') || 'all'), same.length ? 0 : 1, 1, 0);
+  for (const p of PATHS) { const o = run(p.id); check('Path', `${p.id}: examples give a result at every step`, p.steps.filter(s => !o[s].r.error && !o[s].held && Object.values(o[s].v).every(x => typeof x === 'string' || isFinite(x))).length, p.steps.length, 0); }
+  // Lens path by hand: mass -> preload -> torque -> stress -> failure probability
+  const o = run('lens', { 'lens-weight': { D: 0.06 } }), m = C.lensMass(o['lens-weight'].v).m;
+  const P = C.lensPreload({ ...o.preload.v, W: m * 9.80665 }).P;
+  check('Path', 'lens: mass reaches the preload step', o.preload.v.m, m, 1e-12);
+  check('Path', 'lens: preload reaches the retaining ring', o.retainer.v.P, P, 1e-12);
+  check('Path', 'lens: torque follows Eq. 4.13', o.retainer.r.Q, P * 0.066 * (0.577 * 0.15 + 0.5 * 0.15), 1e-9);
+  check('Path', 'lens: contact stress reaches the Weibull step', o.weibull.v.s, o.contact.r.st, 1e-12);
+  const w = run('lens', { preload: { m: 1 } });
+  check('Path', 'a typed value wins and flows on', w.retainer.v.P / o.retainer.v.P, 1 * Math.cos(w.preload.r.th) ** 2 / (m * Math.cos(o.preload.r.th) ** 2), 1e-9);
+  check('Path', 'origins: typed, carried, example', ['m', 'R1', 'mu'].map(k => originOf(w.preload, { m: 1 }, k)).join() === 'own,link,example' ? 1 : 0, 1, 0);
+  const vb = run('vib'); check('Path', 'vib: carried stiffness gives back the same frequency', vb.vibration.r.fn, vb.mfreq.r.lowest, 1e-9);
+  const b = run('lens', { 'lens-weight': { R1: 0.001 } });
+  check('Path', 'a failed step holds every later step', ['preload', 'retainer', 'contact', 'weibull'].filter(s => b[s].held).length, 4, 0);
+  check('Path', 'typed values release a held step', run('lens', { 'lens-weight': { R1: 0.001 }, weibull: { s: 1e7 } }).weibull.held ? 0 : 1, 1, 0);
+}
+
 console.log(rows.join('\n'));
 console.log(`\n${pass} passed, ${fail} failed`);
 if (typeof process !== 'undefined') process.exitCode = fail ? 1 : 0;

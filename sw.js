@@ -10,7 +10,7 @@
  *   the cache.
  */
 'use strict';
-const CACHE = "opto-mechanical-calculators-3d3294235d3c";
+const CACHE = "opto-mechanical-calculators-9fb65ff5991d";
 const PREFIX = "opto-mechanical-calculators-";
 const FILES = [
   "css/style.css",
@@ -26,6 +26,7 @@ const FILES = [
   "js/app.js",
   "js/calc.js",
   "js/data.js",
+  "js/design.js",
   "js/learn.js",
   "js/motion.js",
   "manifest.webmanifest"

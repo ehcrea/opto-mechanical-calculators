@@ -2,7 +2,7 @@
 
 **Live:** https://ehcrea.github.io/opto-mechanical-calculators/
 
-**Status:** v0.9: 63 calculators and a materials library, checked against the books' design examples. v0.9 adds an overview page with search and guided design paths, a design insight on every calculator and a live sensitivity chart on most, 16 animated figures driven by the inputs, and value readout on the charts. v0.8 added mirror natural frequencies, extended the prism sizer from 6 to 22 types, and let the thermal defocus calculator take δG for 208 glasses, crystals, plastics and liquids from Vol. 1 Table 3.11. v0.7 added hardness scale conversion, vibration criteria (VC curves), the anamorphic prism pair, a constraint counter, the refractive index of air and counterweight compensation. v0.6 added the eyepiece dioptre adjustment, stress birefringence, the delta prism, a heated fold mirror, metal mirror sag with diamond-turning tolerances, mirror mass scaling laws and the largest diffraction-limited mirror. v0.5 added a labelled construction sketch, drawn live from the inputs, to every calculator, and real-world examples with sources (VLT, Gemini North, Subaru, Keck, a Thorlabs lens, NASA GEVS).
+**Status:** v1.0: 63 calculators and a materials library, checked against the books' design examples. v1.0 connects the eight guided design paths: results carry over from step to step, and a summary collects the whole design to print or share. v0.9 added an overview page with search and guided design paths, a design insight on every calculator and a live sensitivity chart on most, 16 animated figures driven by the inputs, and value readout on the charts. v0.8 added mirror natural frequencies, extended the prism sizer from 6 to 22 types, and let the thermal defocus calculator take δG for 208 glasses, crystals, plastics and liquids from Vol. 1 Table 3.11. v0.7 added hardness scale conversion, vibration criteria (VC curves), the anamorphic prism pair, a constraint counter, the refractive index of air and counterweight compensation. v0.6 added the eyepiece dioptre adjustment, stress birefringence, the delta prism, a heated fold mirror, metal mirror sag with diamond-turning tolerances, mirror mass scaling laws and the largest diffraction-limited mirror. v0.5 added a labelled construction sketch, drawn live from the inputs, to every calculator, and real-world examples with sources (VLT, Gemini North, Subaru, Keck, a Thorlabs lens, NASA GEVS).
 
 Browser-based design calculators for opto-mechanical engineering: lens mounting, interface stress, glass fracture, windows, prisms, mirrors and their supports, lightweight mirrors, flexures, lens barrels, athermal mounts, adhesive bonds and random vibration, with a built-in materials library. The equations follow P. R. Yoder Jr. and D. Vukobratovich, *Opto-Mechanical Systems Design*, 4th ed., Vols. 1 and 2 (CRC Press, 2015). Each calculator cites the equation numbers it uses; references without a volume are to Vol. 1.
 
@@ -10,7 +10,8 @@ SI and US units, light and dark themes, printable, installable as an app that wo
 
 ## Learning from it
 
-- **Guided paths** order the calculators by design task, such as mounting a lens or supporting a large mirror (`js/learn.js`).
+- **Design paths** take a design task, such as mounting a lens or supporting a large mirror, through several calculators in order (`js/learn.js`). Results carry over to later steps (`js/design.js`). Each input shows whether its value was carried, entered or is still the example, and any value can be typed over. If a step has no valid result, every step that depends on it says so. The summary lists all steps, failed checks and remaining example values, and can be named, printed or shared as a link. A path keeps its own values, apart from the single calculators.
+  - Some hand-overs need an assumption, such as lens contact at 90 % of the radius or a retainer thread 10 % larger than the lens. These are choices made for this site, not from the books, and are stated next to the input.
 - **Design insight**: one short rule of thumb per calculator, written for this site. The tests check the main scaling factors quoted.
 - **What moves the answer**: the main result recalculated with each input 10 % larger, from the current values.
 - **Motion figures** (`js/motion.js`) for vibration, shock, mirror modes, windows, tilted plates, Risley wedges, beam footprints, Porro prisms, radial and axial thermal fit, thermal defocus, barrels, Serrurier trusses, counterweights, hinges and leaf springs. They follow the inputs, state what is exaggerated, can be paused, and start paused when the system asks for reduced motion.
@@ -92,18 +93,19 @@ SI and US units, light and dark themes, printable, installable as an app that wo
 node tests/calc.test.js
 ```
 
-277 checks pass, 13 of them on the design insights and links. The largest differences are 4.2% and 4.0% in DE 11.13 and 11.14, where the book has arithmetic slips (listed below), and 3.2% in DE 9.5, where the book uses 5m + 2; all others are within 2.5% (the book's own rounding). Where the book gives no worked example (static fatigue, Hindle radii, Airy points, birefringence, mass scaling, air index, constraint counts), the tests check the equations against the book's tables and limits. Every calculator in the page also has a button that loads its book example.
+299 checks pass, 13 of them on the design insights and links and 22 on the connected paths. The largest differences are 4.2% and 4.0% in DE 11.13 and 11.14, where the book has arithmetic slips (listed below), and 3.2% in DE 9.5, where the book uses 5m + 2; all others are within 2.5% (the book's own rounding). Where the book gives no worked example (static fatigue, Hindle radii, Airy points, birefringence, mass scaling, air index, constraint counts), the tests check the equations against the book's tables and limits. Every calculator in the page also has a button that loads its book example.
 
 ## Files
 
 - `index.html`: page, About and Help
 - `css/style.css`: styles (the shared ehcrea tool theme, light and dark)
 - `js/learn.js`: design insights, next steps and guided paths
+- `js/design.js`: what each step of a design path hands to later ones
 - `js/motion.js`: animated figures
 - `js/app.js`: user interface, units, charts, share links
 - `js/calc.js`: calculation functions in SI units (also usable from Node)
 - `js/data.js`: materials, adhesives, elastomers and Weibull parameters
-- `tests/calc.test.js`: checks against the book's design examples
+- `tests/calc.test.js`: checks against the book's design examples (`tests/load-app.js` loads the calculator definitions without a browser)
 - `sw.js`: offline support, generated by `node tools/build-sw.js` (run it after changing any file of the site)
 - `manifest.webmanifest`, `icons/`: app install and icons
 

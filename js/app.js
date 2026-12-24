@@ -849,7 +849,7 @@ const CALCS = [
   compute: v => OMC.retainer(v),
   hero: r => ['Tightening torque', r.Q, 'torque'],
   results: (r, v) => [['Torque, rule of thumb Q = P·DT/5', r.Qrule, 'torque'], ['Finest allowed pitch', r.pmin, 'len'], ['= coarsest count', 1 / r.pmin, 'pitch'], ['Thread stress at chosen pitch', r.St, 'stress'], ['Thread safety factor', r.sf, 'none', '', r.sf < v.f ? 'bad' : 'good']],
-  flags: (r, v) => v.p < r.pmin ? [['Chosen pitch is finer than allowed: threads may yield.', false]] : [['Chosen pitch is coarse enough.', true]],
+  flags: (r, v) => v.Pmax < v.P ? [['The highest preload is below the preload at assembly: enter at least the assembly value.', false]] : v.p < r.pmin ? [['Chosen pitch is finer than allowed: threads may yield.', false]] : [['Chosen pitch is coarse enough.', true]],
   draw(W, H, v, r) {
     const Pm = Math.max(v.P, v.Pmax) * 1.1, k = v.DT * (0.577 * v.muM + 0.5 * v.muG);
     const F = frame(W, H, { x: [0, toDisp(Pm, 'force')], y: [0, toDisp(Pm * Math.max(k, v.DT / 5), 'torque') * 1.05], xl: `Preload (${U('force')[0]})`, yl: `Torque (${U('torque')[0]})` });
@@ -2160,7 +2160,16 @@ try { store = JSON.parse(localStorage.getItem('omc-v1') || '{}'); SYS = localSto
 const save = () => { try { localStorage.setItem('omc-v1', JSON.stringify(store)); localStorage.setItem('omc-units', SYS); } catch (e) { } };
 const defaults = c => Object.fromEntries(c.inputs.filter(i => i.id).map(i => [i.id, i.def]));
 // One values object per calculator, kept in place so the form, examples and results all share it.
-const vals = c => { const s = store[c.id] || (store[c.id] = {}), d = defaults(c); for (const k in d) if (!(k in s)) s[k] = d[k]; return s; };
+/* Path designs: { path: { _name, step: { input: value the user typed } } }, kept apart from the single calculators. */
+let designs = {}, before = {}, D = null;                 // D = the path being worked on, or null
+try { designs = JSON.parse(localStorage.getItem('omc-designs') || '{}') || {}; before = JSON.parse(localStorage.getItem('omc-designs-prev') || '{}') || {}; } catch (e) { designs = {}; before = {}; }
+const saveDesigns = () => { try { localStorage.setItem('omc-designs', JSON.stringify(designs)); localStorage.setItem('omc-designs-prev', JSON.stringify(before)); } catch (e) { } };
+const pathOf = id => PATHS.find(p => p.id === id);
+const mineOf = (pid, step) => { const d = designs[pid] || (designs[pid] = {}); return step ? d[step] || (d[step] = {}) : d; };
+const started = pid => !!designs[pid] && Object.keys(designs[pid]).some(k => k === '_name' ? designs[pid]._name : Object.keys(designs[pid][k]).length);
+const solve = p => resolveDesign(p, designs[p.id] || {}, id => CALCS.find(c => c.id === id));
+const setVal = (c, k, x) => { if (D) { mineOf(D.id, c.id)[k] = x; saveDesigns(); } else vals(c)[k] = x; };
+const vals = c => { if (D) return solve(D)[c.id].v; const s = store[c.id] || (store[c.id] = {}), d = defaults(c); for (const k in d) if (!(k in s)) s[k] = d[k]; return s; };
 let exampleOn = null;
 
 /* ---------- render ---------- */
@@ -2215,7 +2224,7 @@ function renderHome() {
     <input id="home-q" type="search" placeholder="Try “preload”, “window” or “sag”" aria-label="Search the calculators" autocomplete="off">
     ${recent.length ? `<p class="recent">Continue: ${recent.slice(0, 4).map(i => `<a href="#${i}">${esc(byId(i).title)}</a>`).join('')}</p>` : `<p class="recent">New here? <a href="#lens-weight">Start with the weight of a lens</a></p>`}</div>
     <figure><div class="fig" id="figm"><svg id="mo" role="img" aria-label="A lens in a barrel losing focus as the temperature swings"></svg></div><figcaption class="mrow">${PLAY}<span>An aluminium barrel grows more than the focal length does. <a href="#athermal">Work out the defocus</a></span></figcaption></figure></section>
-    <section id="home-paths" aria-labelledby="hp"><h3 id="hp">Follow a design task</h3><div class="paths">${PATHS.map(p => `<div class="path"><b>${esc(p.title)}</b><p>${esc(p.desc)}</p><ol>${p.steps.map(i => `<li><a href="#${i}">${esc(byId(i).title)}</a></li>`).join('')}</ol></div>`).join('')}</div></section>
+    <section id="home-paths" aria-labelledby="hp"><h3 id="hp">Follow a design task</h3><p class="lead">Results carry over from step to step, and a summary collects the whole design.</p><div class="paths">${PATHS.map(p => `<div class="path"><b>${esc(p.title)}</b><p>${esc(p.desc)}</p><ol>${p.steps.map(i => `<li><a href="#design/${p.id}/${i}">${esc(byId(i).title)}</a></li>`).join('')}</ol><div class="path-go"><a class="btn${started(p.id) ? ' btn-primary' : ''}" href="#design/${p.id}${started(p.id) ? '' : '/' + p.steps[0]}">${started(p.id) ? 'Continue' : 'Start'}</a>${started(p.id) && designs[p.id]._name ? `<span>${esc(designs[p.id]._name)}</span>` : ''}</div></div>`).join('')}</div></section>
     <div id="home-cards">${groups.map(g => `<section data-g><h3>${esc(g)}</h3><div class="cards">${CALCS.filter(c => c.group === g).map(card).join('')}</div></section>`).join('')}</div>
     <p class="none" id="home-none" hidden>No calculator matches. Try a part, a load or a symbol, for example “retainer”, “vibration” or “CTE”.</p></div>`;
   const q = document.getElementById('home-q');
@@ -2291,8 +2300,72 @@ function sensHTML(c, v, r) {
 let pathId = null;
 function pathHTML(c) {
   const all = PATHS.filter(p => p.steps.includes(c.id)); if (!all.length) return '';
-  const p = all.find(x => x.id === pathId) || all[0]; pathId = p.id;
-  return `<nav class="trail" aria-label="Design path"><span>${esc(p.title)}</span><ol>${p.steps.map((i, n) => `<li><a href="#${i}"${i === c.id ? ' aria-current="step"' : ''}><i>${n + 1}</i>${esc(byId(i).title)}</a></li>`).join('')}</ol></nav>`;
+  const p = D || all.find(x => x.id === pathId) || all[0]; pathId = p.id;
+  if (!D) return `<div class="trail joinbar"><span>Part of the design path “${esc(p.title)}”</span><a href="#design/${p.id}/${c.id}">Open the path</a><button type="button" class="btn" id="join">Use these values in it</button></div>`;
+  return trailHTML(p, c.id);
+}
+function trailToCurrent() { const st = main.querySelector('.trail [aria-current]'), ol = st && st.closest('ol'); if (ol) ol.scrollLeft = st.offsetLeft - ol.offsetLeft - 12; }
+const trailHTML = (p, at) => `<nav class="trail" aria-label="Design path"><span>${esc(p.title)}</span><ol>${p.steps.map((i, n) => `<li><a href="#design/${p.id}/${i}"${i === at ? ' aria-current="step"' : ''}><i>${n + 1}</i>${esc(byId(i).title)}</a></li>`).join('')}<li><a href="#design/${p.id}"${at ? '' : ' aria-current="step"'}><i>✓</i>Summary</a></li></ol></nav>`;
+
+/* ---------- connected paths: origin of each input, what is carried on, and the summary ---------- */
+const HELD = 'An earlier step has no valid result, so this one rests on example values. Fix the earlier step first.';
+const originText = { link: 'carried', own: 'entered', example: 'example value', wait: 'waiting' };
+const showVal = (i, x) => i.type === 'select' ? (i.opts.find(o => String(o[0]) === String(x)) || ['', x])[1] : fq(x, i.q, 4);
+function syncOrigins(c) {
+  if (!D) return;
+  const all = solve(D), st = all[c.id], mine = mineOf(D.id, c.id);
+  for (const i of c.inputs) {
+    const el = i.id && main.querySelector(`[data-src="${i.id}"]`); if (!el) continue;
+    const o = originOf(st, mine, i.id), l = st.link[i.id], from = l && `<a href="#design/${D.id}/${l.from}">${esc(byId(l.from).title)}</a>`;
+    el.className = 'src ' + o;
+    el.innerHTML = o === 'link' ? `From ${from}${l.note ? `: ${esc(l.note)}` : ''}` : o === 'wait' ? `Waiting for ${from}: fix its inputs. Showing an example value.`
+      : o === 'own' && l && !l.wait ? `Your value. Carried: ${esc(showVal(i, l.value))} <button type="button" data-use="${i.id}">Use it</button>` : o === 'own' ? 'Your value' : 'Example value';
+  }
+  const out = document.getElementById('carry-list'); if (!out) return;
+  const rows = CARRY[D.id].filter(x => x[2] === c.id).map(([to, k]) => { const i = byId(to).inputs.find(q => q.id === k), l = all[to].link[k]; return !l ? '' : `<li><a href="#design/${D.id}/${to}">${esc(byId(to).title)}</a>: ${esc(i.label)} ${l.wait ? '(waiting for this step)' : `<b>${esc(showVal(i, l.value))}</b>${k in mineOf(D.id, to) ? ' (not used: you entered your own)' : ''}`}</li>`; }).join('');
+  out.innerHTML = rows ? `<ul>${rows}</ul>` : '<p>Nothing from this step feeds a later one automatically.</p>';
+}
+function carryHTML(c) {
+  const n = D.steps.indexOf(c.id), prev = D.steps[n - 1], next = D.steps[n + 1];
+  return `<section class="carry"><h3>Carried on from here</h3><div id="carry-list"></div><div class="steps">${prev ? `<a class="btn" href="#design/${D.id}/${prev}">Back: ${esc(byId(prev).title)}</a>` : ''}<a class="btn btn-primary" href="#design/${D.id}${next ? '/' + next : ''}">${next ? `Next: ${esc(byId(next).title)}` : 'See the summary'}</a></div>
+    <p>This path keeps its own values, apart from the <a href="#${c.id}">single calculator</a>.</p></section>`;
+}
+function clearDesign(pid) { if (started(pid)) before[pid] = designs[pid]; designs[pid] = {}; saveDesigns(); }
+function renderSummary(p) {
+  const all = solve(p), own = mineOf(p.id), shownIn = (c, v) => c.inputs.filter(i => i.id && (!i.show || i.show(v)));
+  let ex = 0, tot = 0, bad = 0;
+  const steps = p.steps.map((id, n) => {
+    const c = byId(id), { v, r } = all[id], err = r.error, warn = [...(all[id].held ? [HELD] : []), ...(err ? [] : (c.flags ? c.flags(r, v) : []).filter(f => !f[1]).map(f => f[0]))];
+    bad += err ? 1 : warn.length;
+    const rows = shownIn(c, v).map(i => { const o = originOf(all[id], own[id], i.id), l = all[id].link[i.id]; tot++; if (o === 'example' || o === 'wait') ex++;
+      return `<tr class="${o}"><td>${esc(i.label)}</td><td class="v">${esc(showVal(i, v[i.id]))}</td><td>${o === 'link' ? `step ${p.steps.indexOf(l.from) + 1}${l.note ? `, ${esc(l.note)}` : ''}` : originText[o]}</td></tr>`; }).join('');
+    let fig = ''; if (!err) try { fig = (sketchOf(c) || c.draw).call(c, 420, 300, v, r); } catch (e) { console.error('summary', id, e); }
+    const h = err ? null : c.hero(r, v);
+    return `<section class="rstep"><div class="rhead"><h3><i>${n + 1}</i><a href="#design/${p.id}/${id}">${esc(c.title)}</a></h3><span>${esc(c.ref)}</span></div>
+      <div class="rbody"><div><p class="rhero">${err ? esc(err) : `${esc(h[0])}: <b>${esc(fq(h[1], h[2]))}</b>`}</p>${warn.map(t => `<div class="flag">${esc(t)}</div>`).join('')}
+      <table class="rin"><thead><tr><th>Input</th><th class="v">Value</th><th>From</th></tr></thead><tbody>${rows}</tbody></table></div><div class="thumb">${fig ? `<svg viewBox="0 0 420 300" aria-hidden="true">${fig}</svg>` : ''}</div></div></section>`;
+  }).join('');
+  main.innerHTML = `${trailHTML(p, null)}<div class="sheet report"><div class="head"><div style="flex:1 1 320px"><h2>${esc(p.title)}</h2><input id="dname" type="text" maxlength="80" placeholder="Name this design" aria-label="Name of this design" value="${esc(own._name || '')}"></div>
+    <div class="acts"><button type="button" class="btn btn-primary" id="d-link">Copy link</button><button type="button" class="btn" id="d-print">Print</button>${before[p.id] ? '<button type="button" class="btn" id="d-back">Bring back previous</button>' : ''}<button type="button" class="btn" id="d-new">Start over</button></div></div>
+    <div class="flags"><div class="flag${bad ? '' : ' ok'}">${bad ? `<b>${bad} ${bad === 1 ? 'check needs' : 'checks need'} attention</b>, marked in the steps below.` : '<b>Every check in this path passes.</b>'}</div>
+    <div class="flag${ex ? ' todo' : ' ok'}">${ex ? `<b>${ex} of ${tot} inputs are still example values.</b> Replace them before you rely on the results.` : `<b>All ${tot} inputs are yours or carried over.</b>`}</div></div>
+    ${steps}<p class="foot">Preliminary-design estimates from the closed-form methods cited at each step. Check vendor data, and confirm critical designs by analysis and test.</p></div>`;
+  trailToCurrent();
+  document.getElementById('dname').addEventListener('input', e => { own._name = e.target.value; saveDesigns(); });
+  document.getElementById('d-link').onclick = copyLink;
+  document.getElementById('d-print').onclick = () => window.print();
+  document.getElementById('d-new').onclick = () => { clearDesign(p.id); renderSummary(p); toast('Started over. The previous design can be brought back here.'); };
+  const bk = document.getElementById('d-back'); if (bk) bk.onclick = () => { const x = before[p.id]; if (started(p.id)) before[p.id] = designs[p.id]; else delete before[p.id]; designs[p.id] = x; saveDesigns(); renderSummary(p); };
+}
+/* shared path link: #design/lens?u=SI&name=…&lens-weight.D=0.05 (SI values, only what the user typed) */
+function readDesign(p, q) {
+  const d = {}, name = q.get('name'); if (name) d._name = name.slice(0, 80);
+  for (const id of p.steps) for (const i of byId(id).inputs) {
+    const k = `${id}.${i.id}`; if (!i.id || !q.has(k)) continue;
+    const s = q.get(k), o = i.type === 'select' ? i.opts.find(x => String(x[0]) === s) : null, x = o ? o[0] : i.type === 'select' ? NaN : parseFloat(s);
+    if (o || isFinite(x)) (d[id] = d[id] || {})[i.id] = x;
+  }
+  if (JSON.stringify(d) !== JSON.stringify(designs[p.id])) { clearDesign(p.id); designs[p.id] = d; saveDesigns(); }
 }
 const learnHTML = c => { const L = LEARN[c.id]; return L ? `<section class="learn"><div class="insight"><h3>Design insight</h3><p>${esc(L[0])}</p></div><div id="sens"></div></section>` : ''; };
 const nextHTML = c => { const L = LEARN[c.id]; return L ? `<section class="next"><h3>Where to go next</h3><div class="nexts">${L[1].map(([i, why]) => `<a href="#${i}"><b>${esc(byId(i).title)}</b><span>${esc(why[0].toUpperCase() + why.slice(1))}</span></a>`).join('')}</div></section>` : ''; };
@@ -2328,9 +2401,9 @@ function inputsHTML(c, v) {
   return c.inputs.map(i => {
     if (i.h) return `<h4>${esc(i.h)}</h4>`;
     if (i.mat) return `<div class="mat"><label for="${c.id}-m-${i.mat}">${esc(i.label)}</label><select id="${c.id}-m-${i.mat}" data-mat="${i.mat}">${matOptions(i)}</select></div>`;
-    const id = `${c.id}-${i.id}`, lab = `<label for="${id}">${esc(i.label)}${i.note ? `<small>${esc(i.note)}</small>` : ''}</label>`;
-    if (i.type === 'select') return `<div class="row" data-row="${i.id}">${lab}<select id="${id}" data-k="${i.id}">${i.opts.map(o => `<option value="${o[0]}"${String(o[0]) === String(v[i.id]) ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select></div>`;
-    return `<div class="row" data-row="${i.id}">${lab}<div class="fld"><input id="${id}" data-k="${i.id}" inputmode="decimal" autocomplete="off" value="${esc(+toDisp(v[i.id], i.q).toPrecision(6))}"><span>${esc(U(i.q)[0])}</span></div></div>`;
+    const src = D ? `<div class="src" data-src="${i.id}"></div>` : '', id = `${c.id}-${i.id}`, lab = `<label for="${id}">${esc(i.label)}${i.note ? `<small>${esc(i.note)}</small>` : ''}</label>`;
+    if (i.type === 'select') return `<div class="row" data-row="${i.id}">${lab}<select id="${id}" data-k="${i.id}">${i.opts.map(o => `<option value="${o[0]}"${String(o[0]) === String(v[i.id]) ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>${src}</div>`;
+    return `<div class="row" data-row="${i.id}">${lab}<div class="fld"><input id="${id}" data-k="${i.id}" inputmode="decimal" autocomplete="off" value="${esc(+toDisp(v[i.id], i.q).toPrecision(6))}"><span>${esc(U(i.q)[0])}</span></div>${src}</div>`;
   }).join('');
 }
 let figTab = 'm';                                   // m = motion, s = construction, c = chart
@@ -2353,28 +2426,35 @@ function realHTML(c) {
 function renderCalc(c) {
   const v = vals(c);
   main.innerHTML = `${pathHTML(c)}<div class="sheet"><div class="head"><div style="flex:1 1 320px"><h2>${esc(c.title)}</h2><div class="ref">${esc(c.ref)}</div></div>
-    <div class="acts"><button class="btn btn-primary" id="ex">Load ${esc(c.example.label)}</button><button class="btn" id="rs">Reset</button><button class="btn" id="cp">Copy results</button></div></div>
+    <div class="acts">${D ? '' : `<button class="btn btn-primary" id="ex">Load ${esc(c.example.label)}</button>`}<button class="btn" id="rs">${D ? 'Reset this step' : 'Reset'}</button><button class="btn" id="cp">Copy results</button></div></div>
     <p class="intro">${esc(c.intro)}</p>
     <div class="grid"><form class="inputs" id="inp" autocomplete="off">${inputsHTML(c, v)}</form>
-    <div class="out"><div class="hero" id="hero"></div>${figHTML(c)}<div class="flags" id="flags"></div><table class="res" id="res"></table></div></div>${learnHTML(c)}${realHTML(c)}
-    <div class="method"><div><h4>Method</h4><ul>${c.method.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>${c.notes.length ? `<div><h4>Notes</h4><ul>${c.notes.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>` : ''}</div>${nextHTML(c)}</div>`;
+    <div class="out"><div class="hero" id="hero"></div>${figHTML(c)}<div class="flags" id="flags"></div><table class="res" id="res"></table></div></div>${D ? carryHTML(c) : ''}${learnHTML(c)}${D ? '' : realHTML(c)}
+    <div class="method"><div><h4>Method</h4><ul>${c.method.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>${c.notes.length ? `<div><h4>Notes</h4><ul>${c.notes.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>` : ''}</div>${D ? '' : nextHTML(c)}</div>`;
   const form = document.getElementById('inp');
   form.addEventListener('submit', e => e.preventDefault());
   form.addEventListener('input', e => {
     const k = e.target.dataset.k, inp = c.inputs.find(i => i.id === k);
     if (!inp) return;
-    if (inp.type === 'select') v[k] = e.target.value;
-    else { const x = parseFloat(e.target.value); if (!isFinite(x)) return; v[k] = toSI(x, inp.q); }
+    if (inp.type === 'select') setVal(c, k, e.target.value);
+    else { const x = parseFloat(e.target.value); if (!isFinite(x)) return; setVal(c, k, toSI(x, inp.q)); }
     exampleOn = null; save(); update(c);
   });
   form.addEventListener('change', e => {
     const key = e.target.dataset.mat; if (!key) return;
     const spec = c.inputs.find(i => i.mat === key), m = SRC[spec.src || 'mat']().find(x => x.name === e.target.value);
     if (!m) return;
-    for (const [k, f] of Object.entries(spec.map)) if (m[f] != null) v[k] = m[f] * ((spec.fc && spec.fc[f]) || FC[f] || 1);
+    for (const [k, f] of Object.entries(spec.map)) if (m[f] != null) setVal(c, k, m[f] * ((spec.fc && spec.fc[f]) || FC[f] || 1));
     exampleOn = null; save(); refreshFields(c);
   });
-  document.getElementById('ex').onclick = () => { Object.assign(v, c.example.vals); exampleOn = c.id; save(); refreshFields(c); };
+  form.addEventListener('click', e => { const k = e.target.dataset.use; if (k && D) { delete mineOf(D.id, c.id)[k]; saveDesigns(); refreshFields(c); } });
+  const join = document.getElementById('join');
+  if (join) join.onclick = () => {
+    const p = pathOf(pathId), mine = {}, v0 = vals(c);
+    for (const i of c.inputs) if (i.id && String(v0[i.id]) !== String(exampleValue(p.id, c.id, i))) mine[i.id] = v0[i.id];
+    mineOf(p.id)[c.id] = mine; saveDesigns(); location.hash = `design/${p.id}/${c.id}`; toast('Your values are now in the path');
+  };
+  if (!D) document.getElementById('ex').onclick = () => { Object.assign(v, c.example.vals); exampleOn = c.id; save(); refreshFields(c); };
   main.querySelectorAll('[data-rw]').forEach(b => b.onclick = () => {
     const i = +b.dataset.rw; Object.assign(v, REAL[c.id][i].vals); exampleOn = `rw:${c.id}:${i}`; save(); refreshFields(c);
     document.getElementById('hero').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -2384,13 +2464,13 @@ function renderCalc(c) {
     main.querySelectorAll('.ftabs [data-f]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
     for (const [k, ids] of [['m', ['figm', 'mrow']], ['s', ['figs']], ['c', ['figc']]]) for (const i of ids) { const el = document.getElementById(i); if (el) el.hidden = figTab !== k; }
   });
-  document.getElementById('rs').onclick = () => { store[c.id] = defaults(c); exampleOn = null; save(); renderCalc(c); };
+  document.getElementById('rs').onclick = () => { if (D) { mineOf(D.id)[c.id] = {}; saveDesigns(); renderCalc(c); return; } store[c.id] = defaults(c); exampleOn = null; save(); renderCalc(c); };
   document.getElementById('cp').onclick = async e => {
     const t = [c.title, ...[...document.querySelectorAll('#res tr')].map(tr => [...tr.cells].map(td => td.textContent).join('\t'))].join('\n');
     try { await navigator.clipboard.writeText(t); toast('Results copied'); } catch (err) { toast('Copy blocked by the browser'); }
   };
   update(c);
-  const st = main.querySelector('.trail [aria-current]'), ol = st && st.closest('ol'); if (ol) ol.scrollLeft = st.offsetLeft - ol.offsetLeft - 12;
+  trailToCurrent();
   if (MOTION[c.id]) startMotion(c.id, () => now, c.compute);
 }
 function refreshFields(c) {
@@ -2405,6 +2485,7 @@ function update(c) {
   let r;
   try { r = c.compute(v); } catch (e) { r = { error: 'Check the inputs: ' + e.message }; }
   now = [v, r]; if (mo) mo.dirty = true;
+  syncOrigins(c);
   clearTimeout(sensT);
   const sens = document.getElementById('sens'), cap = document.getElementById('mcap');
   if (cap) cap.textContent = r.error ? '' : MOTION[c.id].cap(v, r);
@@ -2416,6 +2497,7 @@ function update(c) {
   hero.innerHTML = `<div class="lab">${esc(hl)}</div><span class="val">${esc(nf(toDisp(hv, hq)))}</span><span class="u">${esc(U(hq)[0])}</span>${alt}`;
   res.innerHTML = c.results(r, v).map(([l, x, q, note, cls]) => `<tr class="${cls || ''}"><td>${esc(l)}</td><td class="v">${esc(nf(toDisp(x, q)))} ${esc(note && q === 'none' ? note : U(q)[0])}</td></tr>`).join('');
   let flags = (c.flags ? c.flags(r, v) : []).map(([t, ok]) => `<div class="flag${ok ? ' ok' : ''}">${esc(t)}</div>`).join('');
+  if (D && solve(D)[c.id].held) flags = `<div class="flag">${esc(HELD)}</div>` + flags;
   if (exampleOn === c.id) flags = `<div class="flag ok"><b>${esc(c.example.label)} loaded.</b> ${esc(c.example.src || 'Book')}: ${c.example.book.map(b => `${esc(b[0])} ${esc(fq(b[1], b[2]))}`).join('; ')}. Compare with the results here.</div>` + flags;
   const rw = typeof exampleOn === 'string' && exampleOn.startsWith(`rw:${c.id}:`) && REAL[c.id][+exampleOn.split(':')[2]];
   if (rw) flags = `<div class="flag ok"><b>${esc(rw.label)} loaded.</b> ${esc(rw.note || 'Published figures where the source gives them; the rest are typical values, so treat the results as an estimate.')}</div>` + flags;
@@ -2456,6 +2538,18 @@ let shown = null;
 function route() {
   const [id, qs] = location.hash.slice(1).split('?'), c = byId(id);
   clearTimeout(sensT); stopMotion(); if (figObs) { figObs.disconnect(); figObs = null; }
+  D = null;
+  if (id.startsWith('design/')) {
+    const [, pid, step] = id.split('/'), p = pathOf(pid);
+    if (p) {
+      if (qs) { const q = new URLSearchParams(qs); readDesign(p, q); if (q.get('u') === 'US' || q.get('u') === 'SI') { SYS = q.get('u'); save(); syncSys(); } history.replaceState(null, '', '#' + id); }
+      D = p; pathId = pid; exampleOn = null; navQ.value = ''; openNav(false);
+      const s = p.steps.includes(step) ? byId(step) : null; cur = s;
+      renderNav(s ? s.id : 'home'); s ? renderCalc(s) : renderSummary(p);
+      document.title = `${s ? s.title + ' · ' : ''}${p.title} · Opto-Mechanical Calculators`;
+      if (shown !== id) scrollTo(0, 0); shown = id; return;
+    }
+  }
   if (!c) { cur = null; navQ.value = ''; openNav(false); renderNav('home'); renderHome(); document.title = TITLE; if (shown !== 'home') scrollTo(0, 0); shown = 'home'; return; }
   if (qs && !c.lib) {
     // Shared link: #calc?u=US&key=value… (values in SI). Apply once, then drop them from the address.
@@ -2476,6 +2570,11 @@ function syncSys() { for (const b of ['SI', 'US']) document.getElementById('u-' 
 function setSys(s) { SYS = s; save(); syncSys(); route(); }
 function shareUrl() {
   const base = location.href.split('#')[0];
+  if (D) {
+    const d = designs[D.id] || {}, q = new URLSearchParams({ u: SYS }); if (d._name) q.set('name', d._name);
+    for (const id of D.steps) for (const i of byId(id).inputs) if (i.id && d[id] && i.id in d[id]) q.set(`${id}.${i.id}`, i.type === 'select' ? d[id][i.id] : +(+d[id][i.id]).toPrecision(8));
+    return `${base}#design/${D.id}${cur ? '/' + cur.id : ''}?${q}`;
+  }
   if (!cur || cur.lib) return base + '#' + (cur ? cur.id : '');
   const v = vals(cur), p = new URLSearchParams({ u: SYS });
   for (const i of cur.inputs) if (i.id) p.set(i.id, i.type === 'select' ? v[i.id] : +(+v[i.id]).toPrecision(8));
@@ -2492,10 +2591,11 @@ document.getElementById('u-US').onclick = () => setSys('US');
 window.addEventListener('hashchange', route);
 
 /* ---------- toolbar: copy link, print, theme, dialogs ---------- */
-document.getElementById('share').addEventListener('click', async () => {
+async function copyLink() {
   const url = shareUrl();
-  try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch (e) { prompt('Copy this link:', url); }
-});
+  try { await navigator.clipboard.writeText(url); toast(D ? 'Link to the whole design copied' : 'Link copied'); } catch (e) { prompt('Copy this link:', url); }
+}
+document.getElementById('share').addEventListener('click', copyLink);
 document.getElementById('print').addEventListener('click', () => window.print());
 document.getElementById('theme').addEventListener('click', () => {
   const dark = document.documentElement.getAttribute('data-theme') === 'dark' ||
