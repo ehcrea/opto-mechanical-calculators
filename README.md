@@ -1,6 +1,6 @@
 # Opto-Mechanical Calculators
 
-**Live:** https://ehcrea.github.io/opto-mechanical-calculators/
+**Live:** https://tools.ehcrea.com/opto-mechanical-calculators/
 
 **Status:** v1.0: 63 calculators and a materials library, checked against the books' design examples. v1.0 connects the eight guided design paths: results carry over from step to step, and a summary collects the whole design to print or share. v0.9 added an overview page with search and guided design paths, a design insight on every calculator and a live sensitivity chart on most, 16 animated figures driven by the inputs, and value readout on the charts. v0.8 added mirror natural frequencies, extended the prism sizer from 6 to 22 types, and let the thermal defocus calculator take δG for 208 glasses, crystals, plastics and liquids from Vol. 1 Table 3.11. v0.7 added hardness scale conversion, vibration criteria (VC curves), the anamorphic prism pair, a constraint counter, the refractive index of air and counterweight compensation. v0.6 added the eyepiece dioptre adjustment, stress birefringence, the delta prism, a heated fold mirror, metal mirror sag with diamond-turning tolerances, mirror mass scaling laws and the largest diffraction-limited mirror. v0.5 added a labelled construction sketch, drawn live from the inputs, to every calculator, and real-world examples with sources (VLT, Gemini North, Subaru, Keck, a Thorlabs lens, NASA GEVS).
 
