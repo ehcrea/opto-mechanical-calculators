@@ -2434,7 +2434,7 @@ function renderCalc(c) {
   const form = document.getElementById('inp');
   form.addEventListener('submit', e => e.preventDefault());
   form.addEventListener('input', e => {
-    const k = e.target.dataset.k, inp = c.inputs.find(i => i.id === k);
+    const k = e.target.dataset.k, inp = k && c.inputs.find(i => i.id === k);
     if (!inp) return;
     if (inp.type === 'select') setVal(c, k, e.target.value);
     else { const x = parseFloat(e.target.value); if (!isFinite(x)) return; setVal(c, k, toSI(x, inp.q)); }

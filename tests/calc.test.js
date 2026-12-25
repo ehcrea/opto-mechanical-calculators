@@ -536,6 +536,23 @@ check('V2 Eq 1.24', 'rocking/axial = √2 for a thin disc (h → 0)', C.mirrorFr
   check('Path', 'typed values release a held step', run('lens', { 'lens-weight': { R1: 0.001 }, weibull: { s: 1e7 } }).weibull.held ? 0 : 1, 1, 0);
 }
 
+// ---- language pages: up to date, and the same texts and numbers in every language.
+{
+  const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
+  const run = require('child_process').spawnSync(process.execPath, [path.join(root, 'tools/build-pages.js'), '--check']);
+  check('Languages', 'language pages are up to date (node tools/build-pages.js)', (run.status === 0) ? 1 : 0, 1, 0);
+  const dict = {};
+  for (const l of ['de', 'nl', 'tr']) {
+    const w = {};
+    new Function('window', fs.readFileSync(path.join(root, 'js/i18n', l + '.js'), 'utf8'))(w);
+    dict[l] = w.I18N_DICT;
+    const bad = [...Object.entries(w.I18N_DICT), ...w.I18N_PATTERNS].filter(([k, t]) => [...t.matchAll(/\{(\d+)\}/g)].some((m) => +m[1] >= k.split('#').length - 1));
+    check('Languages', `${l}: every number in a translation exists in the English text ${bad.length ? bad[0][0] : ''}`, (!bad.length) ? 1 : 0, 1, 0);
+  }
+  const keys = (l) => Object.keys(dict[l]).sort().join('\n');
+  check('Languages', 'the three languages have the same texts', (keys('de') === keys('nl') && keys('de') === keys('tr')) ? 1 : 0, 1, 0);
+}
+
 console.log(rows.join('\n'));
 console.log(`\n${pass} passed, ${fail} failed`);
 if (typeof process !== 'undefined') process.exitCode = fail ? 1 : 0;

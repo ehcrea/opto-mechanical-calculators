@@ -6,6 +6,11 @@
   <title>Opto-Mechanical Calculators: lens mounts, contact stress, windows and prisms</title>
   <meta name="description" content="Free online opto-mechanical design calculators: lens weight and preload, retaining-ring torque, elastomeric mounts, contact and thermal stress at lens seats, Weibull glass strength, window thickness under pressure, prism sizing, adhesive bonds, flexures, large-mirror supports, lightweight mirrors, lens barrels, athermal mounts, domes, wedges, static fatigue, shock and random vibration, with a 166-material library. SI and US units, worked examples from Yoder and Vukobratovich.">
   <link rel="canonical" href="https://tools.ehcrea.com/opto-mechanical-calculators/">
+  <link rel="alternate" hreflang="en" href="https://tools.ehcrea.com/opto-mechanical-calculators/">
+  <link rel="alternate" hreflang="de" href="https://tools.ehcrea.com/opto-mechanical-calculators/de/">
+  <link rel="alternate" hreflang="nl" href="https://tools.ehcrea.com/opto-mechanical-calculators/nl/">
+  <link rel="alternate" hreflang="tr" href="https://tools.ehcrea.com/opto-mechanical-calculators/tr/">
+  <link rel="alternate" hreflang="x-default" href="https://tools.ehcrea.com/opto-mechanical-calculators/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="ehcrea">
   <meta property="og:title" content="Opto-Mechanical Calculators: lens mounts, contact stress, windows and prisms">
@@ -31,7 +36,7 @@
   <meta name="apple-mobile-web-app-title" content="Opto-Mech">
   <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0f1216" media="(prefers-color-scheme: dark)">
-  <link rel="stylesheet" href="css/style.css?v=10">
+  <link rel="stylesheet" href="css/style.css?v=11">
   <style>svg [fill="var(--glass)"] { fill: url(#omcglass) var(--glass); }</style>
   <script>
     // Apply the saved theme before first paint to avoid a flash.
@@ -53,6 +58,10 @@
       <button type="button" class="btn" id="print" title="Print this page">Print</button>
       <button type="button" class="btn" id="help-open" title="How to use these calculators">Help</button>
       <button type="button" class="btn" id="about-open" title="About these calculators">About</button>
+      <label class="lang">
+        <span class="sr-only">Language</span>
+        <select id="lang" aria-label="Language"><option value="en" lang="en" translate="no" selected>English</option><option value="de" lang="de" translate="no">Deutsch</option><option value="nl" lang="nl" translate="no">Nederlands</option><option value="tr" lang="tr" translate="no">Türkçe</option></select>
+      </label>
       <button type="button" class="btn btn-icon" id="theme" title="Toggle light/dark theme" aria-label="Toggle theme">
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"></path></svg>
       </button>
@@ -111,11 +120,23 @@
 
   <div class="toast" id="toast" role="status" hidden></div>
 
-  <script src="js/data.js?v=10"></script>
-  <script src="js/calc.js?v=10"></script>
-  <script src="js/learn.js?v=10"></script>
-  <script src="js/design.js?v=10"></script>
-  <script src="js/motion.js?v=10"></script>
-  <script src="js/app.js?v=10"></script>
+  <script src="js/data.js?v=11"></script>
+  <script src="js/calc.js?v=11"></script>
+  <script src="js/learn.js?v=11"></script>
+  <script src="js/design.js?v=11"></script>
+  <script src="js/motion.js?v=11"></script>
+  <script src="js/app.js?v=11"></script>
+  <script>
+    // Language menu: opens the same page and inputs in the other language
+    (function () {
+      var s = document.getElementById('lang'), here = document.documentElement.lang;
+      s.value = here;
+      window.addEventListener('pageshow', function () { s.value = here; });
+      s.addEventListener('change', function () {
+        try { localStorage.setItem('ehcrea.lang', s.value); } catch (e) { /* storage unavailable */ }
+        location.href = new URL((here === 'en' ? '' : '../') + (s.value === 'en' ? './' : s.value + '/'), location.href.split(/[?#]/)[0]).href + location.search + location.hash;
+      });
+    })();
+  </script>
 </body>
 </html>

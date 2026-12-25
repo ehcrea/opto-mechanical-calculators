@@ -374,3 +374,9 @@ figcaption.mrow { margin-top: 10px; }
 .rin .example td:last-child, .rin .wait td:last-child { color: var(--warn); }
 @media (max-width: 680px) { .rbody { grid-template-columns: minmax(0, 1fr); } .rbody .thumb { max-width: 260px; } }
 @media print { .carry, .src button { display: none !important; } .rbody { grid-template-columns: 1fr 200px; } .rstep { break-inside: avoid; } #dname { border: 0; padding: 0; font-size: 15px; } #dname:placeholder-shown { display: none; } }
+
+/* Language menu */
+.lang select { width: auto; max-width: 130px; }
+html:not([lang="en"]) .btn:not(.btn-icon) { height: auto; min-height: 32px; }
+html:not([lang="en"]) :is(.card, .path, .rbody > *) { min-width: 0; hyphens: auto; overflow-wrap: break-word; }
+html:not([lang="en"]) .rin :is(td, th):not(.v) { hyphens: auto; overflow-wrap: anywhere; }

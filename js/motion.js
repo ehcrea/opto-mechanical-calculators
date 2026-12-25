@@ -176,7 +176,7 @@ function makeMotion(K) {
         const jig = loss > 0 ? 3 * loss * sin(t * 21) : 0, a = xl + gp / 2 + jig, b = xr + gp / 2 + jig;
         s += `<path d="M${(a).toFixed(1)},${y0 + 5}Q${(a - 20).toFixed(1)},${cy} ${a.toFixed(1)},${y0 + hh - 5}L${b.toFixed(1)},${y0 + hh - 5}Q${(b + 20).toFixed(1)},${cy} ${b.toFixed(1)},${y0 + 5}Z" ${GLS}/>`;
         const bx = W - 44, bh = hh, f = Pm > 0 ? Pl / Pm : 0;
-        s += `<rect x="${bx}" y="${y0}" width="18" height="${bh}" rx="4" fill="var(--border)"/><rect x="${bx}" y="${(y0 + bh * (1 - f)).toFixed(1)}" width="18" height="${(bh * f).toFixed(1)}" rx="4" fill="var(--accent)"/>` + say(bx + 9, y0 - 8, 'preload', 'middle') + thermo(26, y0, hh - 20, k, '');
+        s += `<rect x="${bx}" y="${y0}" width="18" height="${bh}" rx="4" fill="var(--border)"/><rect x="${bx}" y="${(y0 + bh * (1 - f)).toFixed(1)}" width="18" height="${(bh * f).toFixed(1)}" rx="4" fill="var(--accent)"/>` + say(W - 14, y0 - 8, 'preload', 'end') + thermo(26, y0, hh - 20, k, '');
         return s + say(14, 22, fq(T, 'temp', 3)) + say(14, H - 12, Pt > 0 ? `preload ${fq(Pl, 'force', 3)}` : 'preload lost: the lens can rattle', 'start', Pt > 0 ? '' : 'var(--err)');
       }
     },
