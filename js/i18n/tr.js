@@ -1,5 +1,6 @@
 /* Turkish texts. How the keys work: js/i18n.js and the README. */
 window.I18N_DICT = {
+ "Metric": "Metrik",
  "Opto-Mechanical Calculators: lens mounts, contact stress, windows and prisms": "Optomekanik Hesaplayıcıları: mercek yuvaları, temas gerilmesi, pencereler ve prizmalar",
  "Opto-Mechanical Calculators": "Optomekanik Hesaplayıcıları",
  "Lenses, windows, prisms, mirrors & structures · Yoder & Vukobratovich methods · v#": "Mercekler, pencereler, prizmalar, aynalar ve yapılar · Yoder ve Vukobratovich yöntemleri · v{0}",

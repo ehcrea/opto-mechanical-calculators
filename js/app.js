@@ -243,6 +243,8 @@ function faceSketch(W, H, D, Dh) {
 }
 const dot = (x, y, r = 5) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="var(--accent)" stroke="var(--surface)" stroke-width="1.5"/>`;
 /* construction sketch per calculator (called with this = the calculator) */
+// long captions get smaller letters on a narrow drawing, so they stay inside it
+const smallText = (W, t) => W < 420 ? t.replace('<text ', '<text style="font-size:11px" ') : t;
 const SKETCH = {
   hardness(W, H, v, r) {
     const keys = Object.keys(OMC.HARDSCALES), top = 74, bot = H - 20, Y = y => top + (y - 150) / (850 - 150) * (bot - top), dx = (W - 60) / keys.length;
@@ -384,7 +386,7 @@ const SKETCH = {
     const c = cellSketch(W, H, { left: 'shoulder', right: 'corner', corner: v.type });
     return c.s + SK.force(c.pr[0] + 50, c.pr[1] - 30, c.pr[0] + 8, c.pr[1] - 4, `P = ${fq(v.P, 'force', 3)}`, 'start')
       + SK.dim(c.pr[0] - 70, c.ax, c.pr[0] - 70, c.pr[1], `yC = ${fq(v.yC, 'len', 3)}`, 0, 'end') + dot(c.pr[0], c.pr[1], 4)
-      + SK.txt(c.cx, c.top - 24, `${{ sharp: 'sharp corner', tangent: 'tangent (conical) seat', toroid: 'toroidal seat' }[v.type]} on a ${+v.convex ? 'convex' : 'concave'} surface, R = ${fq(v.R, 'len', 3)}`, 'middle');
+      + smallText(W, SK.txt(c.cx, c.top - 24, `${{ sharp: 'sharp corner', tangent: 'tangent (conical) seat', toroid: 'toroidal seat' }[v.type]} on a ${+v.convex ? 'convex' : 'concave'} surface, R = ${fq(v.R, 'len', 3)}`, 'middle'));
   },
   radial(W, H, v) {
     const c = cellSketch(W, H, { gap: 12 });
@@ -485,11 +487,11 @@ const SKETCH = {
     return s + SK.txt(cx, y + t + 2 * sag + 22, `sag ${fq(r.dy, 'slen', 3)} (exaggerated), ${v.shape === 'three' ? 'three points' : 'rim supported'}`, 'middle');
   },
   msag(W, H, v, r) {
-    const cx = W / 2, cy = H / 2, w = Math.min(W - 140, 360), h = Math.max(16, w * v.h / v.D), a = -(v.theta || 0);
+    const cx = W < 460 ? W / 2 - 24 : W / 2, cy = H / 2, w = Math.min(W - (W < 460 ? 190 : 200), 360), h = Math.max(16, w * v.h / v.D), a = -(v.theta || 0);
     const lab = this.inputs.find(i => i.id === 'sup').opts.find(o => String(o[0]) === String(v.sup));
     let s = SKDEFS + `<g transform="rotate(${(a / D2R).toFixed(1)} ${cx} ${cy})"><rect x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" ${GLS}/><path d="M${cx - w / 2},${cy - h / 2}Q${cx},${cy - h / 2 + 22} ${cx + w / 2},${cy - h / 2}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="6 4"/>`;
     s += SK.dim(cx - w / 2, cy + h / 2 + 18, cx + w / 2, cy + h / 2 + 18, `D = ${fq(v.D, 'len', 3)}`) + SK.dim(cx + w / 2 + 14, cy - h / 2, cx + w / 2 + 14, cy + h / 2, `h = ${fq(v.h, 'len', 3)}`) + '</g>';
-    return s + SK.gravity(30, 20) + SK.txt(W / 2, 22, `support: ${lab ? lab[1] : ''}; axis ${fq(v.theta, 'ang', 3)} from vertical`, 'middle') + SK.txt(W / 2, H - 10, `sag ${fq(r.d, 'slen', 3)} (dashed, exaggerated)`, 'middle');
+    return s + SK.gravity(30, 20) + smallText(W, SK.txt(W / 2, 22, `support: ${lab ? lab[1] : ''}; axis ${fq(v.theta, 'ang', 3)} from vertical`, 'middle')) + smallText(W, SK.txt(W / 2, H - 10, `sag ${fq(r.d, 'slen', 3)} (dashed, exaggerated)`, 'middle'));
   },
   nsup(W, H, v, r) {
     const f = faceSketch(W, H, v.D, 0), N = Math.max(3, Math.min(400, r.Nint || 3)), g = Math.PI * (3 - Math.sqrt(5));

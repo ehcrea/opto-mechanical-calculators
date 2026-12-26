@@ -1,5 +1,6 @@
 /* German texts. How the keys work: js/i18n.js and the README. */
 window.I18N_DICT = {
+ "Metric": "Metrisch",
  "Opto-Mechanical Calculators: lens mounts, contact stress, windows and prisms": "Optomechanik-Rechner: Linsenfassungen, Kontaktspannung, Fenster und Prismen",
  "Opto-Mechanical Calculators": "Optomechanik-Rechner",
  "Lenses, windows, prisms, mirrors & structures · Yoder & Vukobratovich methods · v#": "Linsen, Fenster, Prismen, Spiegel und Strukturen · Methoden nach Yoder und Vukobratovich · v{0}",
